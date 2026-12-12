@@ -286,7 +286,7 @@ const fv0=v=>S.hide?'R$ ••••':fmt0(v);
 const CFG=window.MF_CONFIG||{};
 const SB=(window.supabase&&CFG.url&&CFG.key&&!/COLE_AQUI/.test(CFG.url+CFG.key))?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const COLS=['lanc','fixas','metas'];
-function isAuthErr(e){const m=String((e&&(e.message||e.code))||e);return /AUTH|JWT|PGRST301|not authenticated|401/i.test(m)}
+function isAuthErr(e){if(!e)return false;if(e.name==='AuthRetryableFetchError')return false;if(e.message==='AUTH'||e.code==='PGRST301'||e.code==='PGRST303')return true;return /JWT expired|invalid jwt|refresh token not found|invalid refresh token/i.test(String(e.message||''))}
 function chk(r){if(r.error)throw r.error;return r.data}
 async function uidAtual(){const{data}=await SB.auth.getSession();const u=data&&data.session&&data.session.user;if(!u)throw new Error('AUTH');return u.id}
 const API={
@@ -305,8 +305,11 @@ const API={
   async del(col,ids){if(!ids.length)return true;for(let i=0;i<ids.length;i+=200){chk(await SB.from('registros').delete().eq('col',col).in('id',ids.slice(i,i+200).map(String)))}return true},
   async setCfg(cfg){const u=await uidAtual();chk(await SB.from('config').upsert({user_id:u,doc:cfg,atualizado:new Date().toISOString()},{onConflict:'user_id'}));return true}
 };
-function sair(msg){if(SB)SB.auth.signOut().catch(()=>{});S.auth='login';S.loginErr=msg||'';S.cfg=null;S.lanc=[];S.fixas=[];S.metas=[];closeSheet();render()}
-function RA(fn,...args){return API[fn](...args).catch(e=>{if(isAuthErr(e)){sair('Sua sessão expirou. Entre de novo.');}throw e})}
+function sair(msg){if(SB)SB.auth.signOut({scope:'local'}).catch(()=>{});S.auth='login';S.loginErr=msg||'';S.cfg=null;S.lanc=[];S.fixas=[];S.metas=[];closeSheet();render()}
+function RA(fn,...args){return API[fn](...args).catch(async e=>{if(!isAuthErr(e))throw e;
+  /* tenta renovar a sessão antes de pedir login de novo */
+  try{const r=await SB.auth.refreshSession();if(r&&r.data&&r.data.session)return API[fn](...args)}catch(_){}
+  sair('Sua sessão expirou. Entre de novo.');throw e})}
 async function load(silent){
   try{const d=await RA('getAll');S.cfg=d.cfg;S.fixas=d.fixas||[];S.lanc=d.lanc||[];S.metas=d.metas||[];Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.err=null;S.auth='ok';render()}
   catch(e){if(isAuthErr(e))return;S.err=(navigator.onLine===false?'Sem internet. ':'')+'Não consegui carregar seus dados: '+((e&&e.message)||e);Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.auth='ok';render()}
@@ -442,7 +445,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='2.0';
+const VERSAO='2.1';
 function projAtual(){
   const det=contas().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo));return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
   if(!det.length)return null;
