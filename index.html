@@ -454,7 +454,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='2.3';
+const VERSAO='2.4';
 function projAtual(){
   const det=contas().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo));return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
   if(!det.length)return null;
@@ -560,8 +560,8 @@ function vPrincipal(){
     <div class="rl total big"><div><div class="rt">= Previsto no fim de ${mesN}</div></div><div class="rv num ${P.fim<0?'neg':'pos'}">${fv(P.fim)}</div></div></div>`:''}
   </section>
   <section class="card"><h3>Resumo do mês</h3>
-    ${L('Receitas','salários, igreja, 13º e extras','+ '+fv(c.rec),'pos','transacoes')}
-    ${L('Contas fixas','condomínio, colégio, carro, luz…','− '+fv(fixas),'neg','fixas')}
+    ${L('Receitas','tudo o que entrou no mês','+ '+fv(c.rec),'pos','transacoes')}
+    ${L('Contas fixas','moradia, escola, luz, internet…','− '+fv(fixas),'neg','fixas')}
     ${L('Faturas dos cartões','total que vence em '+mesN,'− '+fv(fats),'neg','cartoes')}
     ${outros?L('Outros gastos','Pix, débito e dinheiro','− '+fv(outros),'neg','transacoes'):''}
     <div class="rl total"><div><div class="rt">= Resultado do mês</div><div class="rs">${S.hide?'':c.saldo<0?`você gasta ${fmt(-c.saldo)} a mais do que entra`:`entra ${fmt(c.saldo)} a mais do que sai`}</div></div><div class="rv num ${c.saldo<0?'neg':'pos'}">${fv(c.saldo)}</div></div>
@@ -1095,7 +1095,8 @@ function parseCSV(txt){
 }
 const KW={mercado:['mercado','supermerc','feira','atacad','hortifr','assai','carrefour','sams'],alimentacao:['restaur','aliment','lanche','ifood','comer','padaria','pizza','bar '],transporte:['transp','combust','carro','uber','99','gasol','posto','estacion','park','ipva','oficina','pneu'],moradia:['morad','aluguel','condom','iptu'],contas:['luz','energia','agua','internet','telefon','celul','gas','celpe','conta'],saude:['saude','farm','remed','drog','medic','clinic','academia'],educacao:['educ','escola','curso','coleg','faculd','pos'],lazer:['lazer','viagem','cinema','futsal','show'],assinaturas:['assin','netflix','spotify','stream','prime','apple','canva','microsoft'],igreja:['igreja','dizim','oferta','doac'],familia:['famil','filho','mesada','pet'],pessoal:['pessoal','botic','natura','roupa','vestu','beleza','cabelo','barber','perfum'],compras:['compra','eletr','present','shopee','amazon','mercado livre'],dividas:['empr','financ','divid','consign','parcelamento'],juros:['juros','iof','multa','encarg','tarifa','mora'],impostos:['impost','mei','irpf','das ']};
 const KWR={salario:['salar','solides','pagamento','prolabore'],igreja_r:['igreja','prebend'],extra:['extra','freela','venda','renda']};
-function guessCat(txt,rec){const t=norm(txt);const ws=t.split(/[^a-z0-9]+/);const map=rec?KWR:KW;for(const k in map)if(map[k].some(w=>{w=w.trim();return w.length<=3?ws.includes(w):t.includes(w)}))return k;return rec?'outros_r':'outros'}
+function guessCat(txt,rec){const k=guessCat0(txt,rec);return (S.cfg&&(S.cfg.cats||[]).some(c=>c.id===k))?k:(rec?'outros_r':'outros')}
+function guessCat0(txt,rec){const t=norm(txt);const ws=t.split(/[^a-z0-9]+/);const map=rec?KWR:KW;for(const k in map)if(map[k].some(w=>{w=w.trim();return w.length<=3?ws.includes(w):t.includes(w)}))return k;return rec?'outros_r':'outros'}
 function parseDate(s){s=String(s||'').trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(m[2])+'-'+pad(m[1])}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];return null}
 /* ---------- importação: extrato OFX, CSV ou Excel ---------- */
 async function lerTexto(file){
@@ -1187,7 +1188,7 @@ async function importArquivo(file){
 }
 
 /* ---------- setup (empty db) ---------- */
-const DEF_CATS=[['moradia','Moradia','#0f766e'],['contas','Contas da casa','#0891b2'],['mercado','Mercado','#65a30d'],['alimentacao','Comer fora','#ea580c'],['transporte','Transporte e carro','#2563eb'],['saude','Saúde','#dc2626'],['educacao','Educação','#7c3aed'],['familia','Família','#db2777'],['igreja','Dízimo e ofertas','#a16207'],['assinaturas','Assinaturas','#4f46e5'],['pessoal','Cuidados pessoais','#c026d3'],['lazer','Lazer','#0d9488'],['compras','Compras','#9333ea'],['impostos','Impostos (MEI, IR)','#57534e'],['dividas','Dívidas e parcelamentos','#b91c1c'],['juros','Juros, multas e encargos','#991b1b'],['outros','Outros','#6b7280']].map(([id,nome,cor])=>({id,nome,cor,tipo:'d'})).concat([['salario','Salário','#15803d'],['igreja_r','Igreja','#0f766e'],['extra','Renda extra','#65a30d'],['outros_r','Outras entradas','#6b7280']].map(([id,nome,cor])=>({id,nome,cor,tipo:'r'})));
+const DEF_CATS=[['moradia','Moradia','#0f766e'],['contas','Contas da casa','#0891b2'],['mercado','Mercado','#65a30d'],['alimentacao','Comer fora','#ea580c'],['transporte','Transporte e carro','#2563eb'],['saude','Saúde','#dc2626'],['educacao','Educação','#7c3aed'],['familia','Família','#db2777'],['igreja','Doações e ofertas','#a16207'],['assinaturas','Assinaturas','#4f46e5'],['pessoal','Cuidados pessoais','#c026d3'],['lazer','Lazer','#0d9488'],['compras','Compras','#9333ea'],['impostos','Impostos (MEI, IR)','#57534e'],['dividas','Dívidas e parcelamentos','#b91c1c'],['juros','Juros, multas e encargos','#991b1b'],['outros','Outros','#6b7280']].map(([id,nome,cor])=>({id,nome,cor,tipo:'d'})).concat([['salario','Salário','#15803d'],['extra','Renda extra','#65a30d'],['outros_r','Outras entradas','#6b7280']].map(([id,nome,cor])=>({id,nome,cor,tipo:'r'})));
 
 
 /* ---------- eventos ---------- */
