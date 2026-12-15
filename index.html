@@ -454,7 +454,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='2.2';
+const VERSAO='2.3';
 function projAtual(){
   const det=contas().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo));return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
   if(!det.length)return null;
@@ -712,7 +712,7 @@ function vMais(){
   </section>
   <section class="card" style="padding:4px 16px"><h3 style="margin:12px 0 2px">Ferramentas</h3>
     ${M('tab','chart','#4f46e5','Relatórios','','relatorios')}
-    <label class="mi" style="cursor:pointer"><span class="cic" style="background:#57534e">${svg('upload')}</span><span>Importar do Mobills (CSV)</span><input type="file" accept=".csv,text/csv,.txt" id="csvin" hidden></label>
+    <label class="mi" style="cursor:pointer"><span class="cic" style="background:#57534e">${svg('upload')}</span><span>Importar extrato ou planilha</span><em>OFX, CSV, Excel</em><input type="file" accept=".csv,.txt,.ofx,.qfx,.xlsx,text/csv,application/x-ofx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" id="csvin" hidden></label>
     ${M('hide',S.hide?'eye':'eyeoff','#6b7280',S.hide?'Mostrar valores':'Esconder valores')}
     ${M('reload','repeat','#6b7280','Atualizar dados')}
     ${M('logout','logout','#991b1b','Sair')}
@@ -1082,7 +1082,7 @@ function confirmarPag(kind,id,M){
 function togglePagoFixa(id,M){confirmarPag('f',id,M)}
 function togglePagoFat(id,M){confirmarPag('c',id,M)}
 
-/* ---------- CSV import (Mobills) ---------- */
+/* ---------- leitura de CSV ---------- */
 function parseCSV(txt){
   txt=txt.replace(/^﻿/,'');const first=txt.split(/\r?\n/)[0]||'';
   const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':(first.includes('\t')?'\t':',');
@@ -1093,32 +1093,97 @@ function parseCSV(txt){
   if(cell||row.length){row.push(cell);rows.push(row)}
   return rows.filter(r=>r.some(c=>c.trim()));
 }
-const KW={mercado:['mercado','supermerc','feira','atacad','hortifr','assai','carrefour','sams'],alimentacao:['restaur','aliment','lanche','ifood','comer','padaria','pizza','bar '],transporte:['transp','combust','carro','uber','99','gasol','posto','estacion','park','ipva','oficina','pneu'],moradia:['morad','aluguel','condom','iptu'],contas:['luz','energia','agua','internet','telefon','celul','gas','celpe','conta'],saude:['saude','farm','remed','drog','medic','clinic','academia'],educacao:['educ','escola','curso','coleg','faculd','pos'],lazer:['lazer','viagem','cinema','futsal','show'],assinaturas:['assin','netflix','spotify','stream','prime','apple','canva','microsoft'],igreja:['igreja','dizim','oferta','doac'],familia:['famil','filho','mesada','pet'],pessoal:['pessoal','roupa','vestu','beleza','cabelo','barber','perfum'],compras:['compra','eletr','present','shopee','amazon','mercado livre'],dividas:['empr','financ','divid','consign','parcelamento'],juros:['juros','iof','multa','encarg','tarifa','mora'],impostos:['impost','mei','irpf','das ']};
-const KWR={salario:['salar','sol','pagamento','prolabore'],igreja_r:['igreja','prebend'],extra:['extra','freela','venda','renda']};
-function guessCat(txt,rec){const t=norm(txt);const map=rec?KWR:KW;for(const k in map)if(map[k].some(w=>t.includes(w)))return k;return rec?'outros_r':'outros'}
+const KW={mercado:['mercado','supermerc','feira','atacad','hortifr','assai','carrefour','sams'],alimentacao:['restaur','aliment','lanche','ifood','comer','padaria','pizza','bar '],transporte:['transp','combust','carro','uber','99','gasol','posto','estacion','park','ipva','oficina','pneu'],moradia:['morad','aluguel','condom','iptu'],contas:['luz','energia','agua','internet','telefon','celul','gas','celpe','conta'],saude:['saude','farm','remed','drog','medic','clinic','academia'],educacao:['educ','escola','curso','coleg','faculd','pos'],lazer:['lazer','viagem','cinema','futsal','show'],assinaturas:['assin','netflix','spotify','stream','prime','apple','canva','microsoft'],igreja:['igreja','dizim','oferta','doac'],familia:['famil','filho','mesada','pet'],pessoal:['pessoal','botic','natura','roupa','vestu','beleza','cabelo','barber','perfum'],compras:['compra','eletr','present','shopee','amazon','mercado livre'],dividas:['empr','financ','divid','consign','parcelamento'],juros:['juros','iof','multa','encarg','tarifa','mora'],impostos:['impost','mei','irpf','das ']};
+const KWR={salario:['salar','solides','pagamento','prolabore'],igreja_r:['igreja','prebend'],extra:['extra','freela','venda','renda']};
+function guessCat(txt,rec){const t=norm(txt);const ws=t.split(/[^a-z0-9]+/);const map=rec?KWR:KW;for(const k in map)if(map[k].some(w=>{w=w.trim();return w.length<=3?ws.includes(w):t.includes(w)}))return k;return rec?'outros_r':'outros'}
 function parseDate(s){s=String(s||'').trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return y+'-'+pad(m[2])+'-'+pad(m[1])}m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[1]+'-'+m[2]+'-'+m[3];return null}
-function importCSV(file){
-  const rd=new FileReader();rd.onload=()=>{
-    const rows=parseCSV(String(rd.result));if(rows.length<2){toast('Arquivo vazio ou não reconhecido.');return}
-    const h=rows[0].map(norm);const fi=p=>h.findIndex(x=>p.some(w=>x.includes(w)));
-    const iD=fi(['data']),iDe=fi(['descri','historico','nome']),iV=fi(['valor','quantia']),iC=fi(['categ']),iT=fi(['tipo']);
-    if(iD<0||iV<0){toast('Não achei as colunas de Data e Valor no arquivo.');return}
-    const itens=rows.slice(1).map(r=>{const v=parseVal(r[iV]);const d=parseDate(r[iD]);if(!d||isNaN(v)||v===0)return null;
-      const tp=iT>=0?norm(r[iT]):'';let rec=v>0;if(tp)rec=/receit|entrada|credit/.test(tp)?true:/despes|saida|debit/.test(tp)?false:rec;
-      const desc=(iDe>=0?r[iDe]:'').trim(),catTxt=iC>=0?r[iC]:'';return {tipo:rec?'receita':'despesa',valor:r2(Math.abs(v)),data:d,mes:d.slice(0,7),desc,catOrig:catTxt,cat:guessCat(catTxt+' '+desc,rec),forma:'conta',origem:'mobills'}}).filter(Boolean);
-    if(!itens.length){toast('Nenhuma linha válida encontrada.');return}
-    const allPos=itens.every(x=>x.tipo==='receita');
-    const meses=[...new Set(itens.map(x=>x.mes))].sort();
-    openSheet('Importar transações',`<p style="margin-bottom:10px"><b>${itens.length}</b> transações de ${ymLabel(meses[0]).toLowerCase()} a ${ymLabel(meses[meses.length-1]).toLowerCase()}.</p>
-      ${allPos?`<label class="cb"><input type="checkbox" name="inv" checked>Os valores são despesas (o arquivo não tem sinal de negativo)</label>`:''}
-      <p class="muted" style="margin-bottom:12px">As categorias do Mobills são convertidas para as do app; você pode corrigir depois tocando no lançamento. Evite importar o mesmo período duas vezes.</p>
-      <button class="btn" type="submit">Importar</button>`,f=>{
-      f.onsubmit=async e=>{e.preventDefault();const inv=f.inv&&f.inv.checked;closeSheet();
-        const lote=Date.now().toString(36);const arr=itens.slice(0,3000).map((x,i)=>{x={...x,id:'imp-'+lote+'-'+i,criado:Date.now()};if(inv){x.tipo='despesa';x.cat=guessCat(x.catOrig+' '+x.desc,false)}return x});
-        toast('Importando '+arr.length+' transações…');let ok=true;for(let i=0;i<arr.length;i+=300){ok=await saveMany('lanc',arr.slice(i,i+300))&&ok}
-        if(ok)toast(`${arr.length} transações importadas ✓`)};
-    });
-  };rd.readAsText(file,'utf-8');
+/* ---------- importação: extrato OFX, CSV ou Excel ---------- */
+async function lerTexto(file){
+  const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);
+  if(t.includes('�'))t=new TextDecoder('windows-1252').decode(buf);return t;
+}
+function parseOFX(txt){
+  const cc=/<CCSTMTRS>/i.test(txt);
+  const itens=txt.split(/<STMTTRN>/i).slice(1).map(b=>{
+    const g=t=>{const m=b.match(new RegExp('<'+t+'>\\s*([^<\\r\\n]*)','i'));return m?m[1].trim():''};
+    const dt=g('DTPOSTED').replace(/\D/g,'');const v=parseFloat(g('TRNAMT').replace(',','.'));
+    const desc=(g('MEMO')||g('NAME')).replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\s+/g,' ');
+    return {data:dt.length>=8?dt.slice(0,4)+'-'+dt.slice(4,6)+'-'+dt.slice(6,8):null,valor:v,desc,fitid:g('FITID'),catTxt:''};
+  }).filter(x=>x.data&&!isNaN(x.valor)&&x.valor!==0);
+  return {cc,itens};
+}
+async function lerXLSX(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(buf),dec=new TextDecoder('utf-8');
+  let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('Arquivo Excel inválido');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files={};
+  for(let i=0;i<n;i++){if(dv.getUint32(p,true)!==0x02014b50)break;
+    const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    files[dec.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+xl+cl}
+  const get=async nome=>{const f=files[nome];if(!f)return null;const l=f.off,st=l+30+dv.getUint16(l+26,true)+dv.getUint16(l+28,true);const d=u8.subarray(st,st+f.cs);
+    if(f.m===0)return dec.decode(d);return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+  const xml=t=>new DOMParser().parseFromString(t,'application/xml');
+  const ssT=await get('xl/sharedStrings.xml');const ss=ssT?[...xml(ssT).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+  const nome=Object.keys(files).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((x,y)=>parseInt(x.match(/\d+/))-parseInt(y.match(/\d+/)))[0];
+  if(!nome)throw new Error('Planilha vazia');
+  const col=r=>{let c=0;for(const ch of r.replace(/\d+/g,''))c=c*26+ch.charCodeAt(0)-64;return c-1};
+  return [...xml(await get(nome)).getElementsByTagName('row')].map(row=>{const out=[];
+    [...row.getElementsByTagName('c')].forEach(c=>{const t=c.getAttribute('t'),vEl=c.getElementsByTagName('v')[0];let v=vEl?vEl.textContent:'';
+      if(t==='s')v=ss[+v]||'';else if(t==='inlineStr')v=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(t!=='str'&&t!=='b'&&v!==''&&!isNaN(+v))v=+v;
+      out[col(c.getAttribute('r')||'A1')]=v});
+    for(let i=0;i<out.length;i++)if(out[i]===undefined)out[i]='';return out}).filter(r=>r.some(x=>String(x).trim()));
+}
+function dataCelula(v){if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*864e5));return d.toISOString().slice(0,10)}return parseDate(v)}
+function itensDeTabela(rows){
+  // acha a linha de cabeçalho (algumas planilhas têm título antes)
+  let hi=rows.findIndex(r=>{const h=r.map(norm);return h.some(x=>x.includes('data'))&&h.some(x=>/valor|quantia|montante/.test(x))});
+  if(hi<0)return null;
+  const h=rows[hi].map(norm);const fi=p=>h.findIndex(x=>p.some(w=>x.includes(w)));
+  const iD=fi(['data']),iDe=fi(['descri','historico','lancamento','nome','estabelec']),iV=fi(['valor','quantia','montante']),iC=fi(['categ']),iT=fi(['tipo']);
+  return rows.slice(hi+1).map(r=>{const raw=r[iV];const v=typeof raw==='number'?raw:parseVal(raw);const d=dataCelula(r[iD]);if(!d||isNaN(v)||v===0)return null;
+    const tp=iT>=0?norm(r[iT]):'';let sinal=v;if(tp)sinal=/receit|entrada|credit/.test(tp)?Math.abs(v):/despes|saida|debit/.test(tp)?-Math.abs(v):v;
+    return {data:d,valor:sinal,desc:String(iDe>=0?r[iDe]:'').trim(),catTxt:String(iC>=0?r[iC]:'')}}).filter(Boolean);
+}
+const hashTxt=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)};
+const chaveDup=(data,valor,desc)=>data+'|'+r2(Math.abs(valor))+'|'+norm(desc).replace(/[^a-z0-9]/g,'').slice(0,18);
+async function importArquivo(file){
+  const nome=file.name.toLowerCase();let itens=null,cc=false,tipoArq='planilha';
+  try{
+    if(/\.(ofx|qfx)$/.test(nome)){const r=parseOFX(await lerTexto(file));itens=r.itens;cc=r.cc;tipoArq='extrato'}
+    else if(/\.xlsx$/.test(nome)){if(typeof DecompressionStream==='undefined'){toast('Este navegador não abre Excel. Salve como CSV e tente de novo.');return}itens=itensDeTabela(await lerXLSX(await file.arrayBuffer()))}
+    else if(/\.xls$/.test(nome)){toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');return}
+    else itens=itensDeTabela(parseCSV(await lerTexto(file)));
+  }catch(err){toast('Não consegui ler o arquivo: '+(err&&err.message||err));return}
+  if(itens===null){toast('Não achei as colunas de Data e Valor no arquivo.');return}
+  if(!itens.length){toast('Nenhuma transação encontrada no arquivo.');return}
+  const meses=[...new Set(itens.map(x=>x.data.slice(0,7)))].sort();
+  const allPos=tipoArq==='planilha'&&itens.every(x=>x.valor>0);
+  const destOpts=contas().map(a=>`<option value="c:${a.id}" ${!cc&&a.id===contaPad()?'selected':''}>Conta: ${esc(a.nome)}</option>`).join('')+cards().map((k,i)=>`<option value="k:${k.id}" ${cc&&i===0?'selected':''}>Cartão: ${esc(k.nome)}</option>`).join('');
+  const existentes=new Set(S.lanc.map(l=>chaveDup(l.data||'',l.valor||0,l.desc||'')));
+  const dups=itens.filter(x=>existentes.has(chaveDup(x.data,x.valor,x.desc))).length;
+  const pagCartao=itens.filter(x=>x.valor>0).length;
+  openSheet('Importar '+tipoArq,`<p style="margin-bottom:10px"><b>${itens.length}</b> transações de ${ymLabel(meses[0]).toLowerCase()} a ${ymLabel(meses[meses.length-1]).toLowerCase()}.</p>
+    <div class="f"><label>Essas transações são de</label><select name="dest">${destOpts}</select></div>
+    ${allPos?`<label class="cb"><input type="checkbox" name="inv" checked>Os valores são despesas (o arquivo não tem sinal de negativo)</label>`:''}
+    ${dups?`<label class="cb"><input type="checkbox" name="pular" checked>Pular ${dups} que já estão no app (mesma data, valor e descrição)</label>`:''}
+    <p class="muted" id="avc" style="margin:4px 0 10px;display:none">No cartão, pagamentos de fatura e estornos (${pagCartao}) ficam de fora: o pagamento você marca na própria fatura.</p>
+    <p class="muted" style="margin-bottom:12px">As categorias são escolhidas pelo nome de cada gasto. Dá para corrigir depois tocando no lançamento. Importar o mesmo arquivo de novo não duplica.</p>
+    <button class="btn" type="submit">Importar</button>`,f=>{
+    const avc=f.querySelector('#avc');const upd=()=>{avc.style.display=f.dest.value.startsWith('k:')&&pagCartao?'block':'none'};f.dest.onchange=upd;upd();
+    f.onsubmit=async e=>{e.preventDefault();
+      const [tp,did]=f.dest.value.split(':');const card=tp==='k'?cardOf(did):null;const inv=f.inv&&f.inv.checked;const pular=f.pular&&f.pular.checked;
+      let lista=itens.map(x=>({...x,valor:inv?-Math.abs(x.valor):x.valor}));
+      if(card)lista=lista.filter(x=>x.valor<0);
+      if(pular)lista=lista.filter(x=>!existentes.has(chaveDup(x.data,x.valor,x.desc)));
+      if(!lista.length){closeSheet();toast('Nada novo para importar.');return}
+      const agora=Date.now();
+      const docs=lista.slice(0,5000).map((x,i)=>{const rec=x.valor>0;const base={tipo:rec?'receita':'despesa',valor:r2(Math.abs(x.valor)),data:x.data,desc:x.desc||(rec?'Entrada':'Gasto'),cat:guessCat(x.catTxt+' '+x.desc,rec),origem:'import',criado:agora+i};
+        const id='imp-'+hashTxt((x.fitid||'')+'|'+chaveDup(x.data,x.valor,x.desc)+'|'+f.dest.value+'|'+i);
+        return card?{...base,id,forma:'cartao',cartao:card.id,mes:faturaMes(card,x.data)}:{...base,id,forma:'conta',conta:did,mes:x.data.slice(0,7)}});
+      closeSheet();toast('Importando '+docs.length+' transações…');let ok=true;
+      for(let i=0;i<docs.length;i+=300)ok=await saveMany('lanc',docs.slice(i,i+300))&&ok;
+      if(ok)toast(`${docs.length} transações importadas ✓`)};
+  });
 }
 
 /* ---------- setup (empty db) ---------- */
@@ -1171,7 +1236,7 @@ document.addEventListener('click',e=>{
     case 'novafixad':S.contasTipo='d';return formFixa(null,'d');
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='csvin'&&e.target.files[0]){importCSV(e.target.files[0]);e.target.value=''}});
+document.addEventListener('change',e=>{if(e.target.id==='csvin'&&e.target.files[0]){importArquivo(e.target.files[0]);e.target.value=''}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 render();boot();
 
