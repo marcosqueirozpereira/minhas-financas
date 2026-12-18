@@ -1,5 +1,5 @@
 // Guarda a "casca" do app para abrir rápido. Os dados sempre vêm do Supabase.
-const VERSAO = 'mf-v2.6';
+const VERSAO = 'mf-v2.7';
 const CASCA = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'supabase.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(CASCA)).then(() => self.skipWaiting()));

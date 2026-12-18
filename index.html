@@ -234,7 +234,7 @@ nav .fab svg{width:28px;height:28px;stroke-width:2.5}
 .login p{text-align:center;color:var(--mut);margin-bottom:24px;font-size:14px}
 .login .err{color:var(--des);font-size:13.5px;text-align:center;margin:-4px 0 12px;min-height:18px}
 .lnks{display:flex;justify-content:center;gap:18px;margin-top:16px;flex-wrap:wrap}.lnk{color:var(--pri);font-weight:600;font-size:14px;padding:6px}.okmsg{background:var(--recs);color:var(--rec);border-radius:12px;padding:10px 12px;font-size:13.5px;margin:0 0 12px;text-align:center}
-.pw{position:relative}.pw button{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--pri);padding:6px}
+.pw{display:flex;gap:6px;align-items:center}.pw input{flex:1;min-width:0}.pw button{flex:none;font-size:13px;font-weight:600;color:var(--pri);padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer}input::-ms-reveal,input::-ms-clear{display:none}
 .back{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;color:#fff}
 .back svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 </style>
@@ -446,8 +446,11 @@ function movs(M){
   c.cards.forEach(x=>{const p=fp[x.id+'|'+M];const po=p&&typeof p==='object'?p:null;if(x.total)out.push({acc:(po&&po.conta)||accOfItem(x),s:-1,v:po&&po.v!=null?+po.v:x.total,n:'Fatura '+x.nome,pg:fp[x.id+'|'+M]||null})});
   return out;
 }
+const diaDe=ts=>{const d=new Date(+ts);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+function agendado(l){if(!l||l.forma==='cartao'||l.tipo==='transf')return false;if(l.agendado!=null)return !!l.agendado;if(l.origem==='planilha'||l.origem==='import'||!l.criado)return false;return diaDe(l.criado)<(l.data||'')}
+const confirmado=l=>!agendado(l)||!!l.ok;
 function pendente(m,a){
-  if(m.l){const l=m.l;return (l.data||'')>a.em||((l.data||'')===a.em&&(+l.criado||0)>(+a.ts||0))}
+  if(m.l){const l=m.l;if(agendado(l))return l.ok?depoisDoSaldo(a,l.okEm,l.okTs):true;return (l.data||'')>a.em||((l.data||'')===a.em&&(+l.criado||0)>(+a.ts||0))}
   if(!m.pg)return true;if(m.pg===true)return false;return pagoDepois(a,m.pg);
 }
 function projConta(acc,M){
@@ -456,14 +459,15 @@ function projConta(acc,M){
   let k=addM(base,1),n=0;while(k<=M&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-function realizado(m){return m.l?(m.l.data||'')<=TODAY:!!m.pg}
+function realizado(m){if(m.l)return agendado(m.l)?!!m.l.ok:(m.l.data||'')<=TODAY;return !!m.pg}
 function saldoHoje(acc){
   const a=acc.saldo;if(!a||!a.em)return null;const base=a.em.slice(0,7);if(base>CUR)return +a.v||0;
   let v=(+a.v||0)+sum(movs(base).filter(m=>m.acc===acc.id&&pendente(m,a)&&realizado(m)),m=>m.s*m.v);
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='2.5';
+const VERSAO='2.6';
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pwt');if(!b)return;e.preventDefault();const i=b.parentNode.querySelector('input');if(!i)return;const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'ocultar':'mostrar';b.setAttribute('aria-pressed',v);i.focus()});
 function guardadoHoje(){const r=contasRes();if(!r.length)return null;return r2(sum(r.map(saldoHoje).filter(x=>x!=null),x=>x))}
 function projAtual(){
   const det=contasCorr().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo));return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
@@ -500,7 +504,7 @@ function render(){
   const app=$('#app');
   if(S.auth==='semconfig'){app.innerHTML=`<div class="center"><h2>Falta configurar</h2>Preencha o endereço e a chave do Supabase no arquivo <b>config.js</b>.</div>`;return}
   if(S.auth==='checking'||S.auth==='loading'){app.innerHTML=`<div class="center">${S.auth==='loading'?'Carregando suas finanças…':'Abrindo…'}</div>`;return}
-  if(S.auth==='login'){app.innerHTML=loginView();const f=$('#lf');if(f){f.onsubmit=e=>{e.preventDefault();acaoLogin(f)};f.querySelectorAll('[data-am]').forEach(b=>b.onclick=()=>{S.authMode=b.dataset.am;S.loginErr='';S.loginMsg='';render()});f.querySelectorAll('.pwt').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling;i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'mostrar':'ocultar'})}return}
+  if(S.auth==='login'){app.innerHTML=loginView();const f=$('#lf');if(f){f.onsubmit=e=>{e.preventDefault();acaoLogin(f)};f.querySelectorAll('[data-am]').forEach(b=>b.onclick=()=>{S.authMode=b.dataset.am;S.loginErr='';S.loginMsg='';render()});}return}
   if(!S.cfg){app.innerHTML=(S.err?`<div class="banner">${esc(S.err)}</div>`:'')+`<div class="center"><h2>Bem-vindo! 👋</h2><p>Sua conta está pronta. Vamos começar com categorias prontas; depois você cadastra suas contas de banco e cartões em <b>Mais</b>.</p><button class="btn mt" data-act="setup">Começar do zero</button></div>`;return}
   const v={principal:vPrincipal,transacoes:vTransacoes,planejamento:vPlanejamento,mais:vMais,cartoes:vCartoes,fatura:vFatura,fixas:vFixas,categorias:vCategorias,contas:vContasB,metas:vMetas,relatorios:vRelatorios}[S.tab]||vPrincipal;
   app.innerHTML=v()+(S.err?`<div class="banner">${esc(S.err)}</div>`:'');
@@ -604,10 +608,12 @@ function lembrete(){
   const hj=pend.filter(x=>x.dia===hoje);
   const prox=pend.filter(x=>x.dia>hoje&&x.dia<=ate);
   const late=[...atr,...venc];
-  if(!late.length&&!hj.length&&!prox.length)return '';
+  const conf=S.lanc.filter(l=>agendado(l)&&!l.ok&&(l.data||'')<=TODAY);
+  if(!late.length&&!hj.length&&!prox.length&&!conf.length)return '';
   const tot=a=>fmt(r2(sum(a,'v')));
   const nomes=a=>a.slice(0,2).map(x=>esc(x.nome)).join(', ')+(a.length>2?` e mais ${a.length-2}`:'');
   const L=[];
+  if(conf.length)L.push(`<div class="tip good"><span class="ic">✓</span><div><b>Confirme ${conf.length>1?'estes lançamentos':'este lançamento'}</b> · ${fmt(r2(sum(conf,'valor')))}<br><small>${conf.slice(0,2).map(l=>esc(l.desc||'Lançamento')).join(', ')}${conf.length>2?` e mais ${conf.length-2}`:''}: toque no ✓ em Transações quando ${conf.every(l=>l.tipo==='receita')?'o dinheiro entrar':'acontecer'}</small></div></div>`);
   if(late.length)L.push(`<div class="tip bad"><span class="ic">!</span><div><b>${late.length} ${late.length>1?'contas atrasadas':'conta atrasada'}</b> · ${tot(late)}<br><small>${nomes(late)}</small></div></div>`);
   if(hj.length)L.push(`<div class="tip warn"><span class="ic">${svg('bell')}</span><div><b>Vence hoje</b> · ${tot(hj)}<br><small>${nomes(hj)}</small></div></div>`);
   if(prox.length)L.push(`<div class="tip warn"><span class="ic">${svg('cal')}</span><div><b>Vence${prox.length>1?'m':''} até dia ${Math.min(ate,31)}</b> · ${tot(prox)}<br><small>${nomes(prox)}</small></div></div>`);
@@ -647,6 +653,13 @@ function formFeedback(){
   });
 }
 function isLate(dia){return S.mes<CUR||(S.mes===CUR&&dia&&+dia<now.getDate())}
+async function toggleOkLanc(id){
+  const l=S.lanc.find(x=>x.id===id);if(!l)return;
+  if(l.ok){const o={...l};delete o.ok;delete o.okEm;delete o.okTs;if(await saveDoc('lanc',o))toast('Voltou para pendente');return}
+  const o={...l,agendado:true,ok:true,okEm:TODAY,okTs:Date.now()};
+  if((o.data||'')>TODAY){o.data=TODAY;o.mes=TODAY.slice(0,7)}
+  if(await saveDoc('lanc',o))toast(o.tipo==='receita'?'Entrada confirmada ✓':'Pagamento confirmado ✓');
+}
 function pendentes(c){
   return [...c.fD.filter(f=>!f.pago&&f.real>0).map(f=>({k:'f',id:f.id,M:c.M,dia:+f.dia||0,nome:f.nome,v:f.real,cat:catOf(f.cat)})),
     ...c.cards.filter(x=>!x.pago&&x.total>0).map(x=>({k:'c',id:x.id,M:c.M,dia:+x.vencimento||0,nome:'Fatura '+x.nome,v:x.total,cat:{cor:x.cor||'#7c4ddb',icone:'card'}}))].sort((a,b)=>a.dia-b.dia);
@@ -673,8 +686,8 @@ function donut(c){
 function vTransacoes(){
   const c=calc(S.mes);const F=S.txF;
   let it=[];
-  c.lR.forEach(l=>it.push({k:'l',o:l,data:l.data,t:l.desc||catOf(l.cat).nome,s:catOf(l.cat).nome+' · '+contaOf(accOfItem(l)).nome,v:+l.valor,rec:true,cat:catOf(l.cat),pago:true}));
-  c.conta.forEach(l=>it.push({k:'l',o:l,data:l.data,t:l.desc||catOf(l.cat).nome,s:catOf(l.cat).nome+' · '+contaOf(accOfItem(l)).nome,v:+l.valor,cat:catOf(l.cat),pago:true}));
+  c.lR.forEach(l=>it.push({k:'l',o:l,data:l.data,t:l.desc||catOf(l.cat).nome,s:catOf(l.cat).nome+' · '+contaOf(accOfItem(l)).nome,v:+l.valor,rec:true,cat:catOf(l.cat),pago:confirmado(l),ag:agendado(l)}));
+  c.conta.forEach(l=>it.push({k:'l',o:l,data:l.data,t:l.desc||catOf(l.cat).nome,s:catOf(l.cat).nome+' · '+contaOf(accOfItem(l)).nome,v:+l.valor,cat:catOf(l.cat),pago:confirmado(l),ag:agendado(l)}));
   c.transf.forEach(l=>it.push({k:'l',o:l,data:l.data,t:l.desc||'Transferência',s:contaOf(l.conta).nome+' → '+contaOf(l.contaDest).nome,v:+l.valor,cat:{cor:'#64748b',icone:'swap'},pago:true,tr:true}));
   c.fR.forEach(f=>it.push({k:'f',o:f,data:S.mes+'-'+pad(Math.min(+f.dia||1,28)),t:f.nome,s:catOf(f.cat).nome+' · entrada fixa',v:f.real,rec:true,cat:catOf(f.cat),pago:f.pago,zero:f.real===0}));
   c.fD.forEach(f=>it.push({k:'f',o:f,data:S.mes+'-'+pad(Math.min(+f.dia||1,28)),t:f.nome,s:catOf(f.cat).nome+' · conta fixa',v:f.real,cat:catOf(f.cat),pago:f.pago,zero:f.real===0}));
@@ -687,8 +700,8 @@ function vTransacoes(){
   const tR=sum(it.filter(x=>x.rec),'v'),tD=sum(it.filter(x=>!x.rec&&!x.tr),'v');
   const body=Object.keys(groups).length?Object.keys(groups).map(d=>`<div class="day">${dLabel(d)}</div><section class="card" style="padding:4px 16px">${groups[d].map(x=>{
       const act=x.k==='l'?`data-act="editlanc" data-id="${x.o.id}"`:x.k==='f'?`data-act="editfixa" data-id="${x.o.id}"`:`data-act="fatura" data-id="${x.o.id}"`;
-      const st=x.k==='l'?'':x.zero?'<small>sem valor</small>':x.pago?`<small class="ok">${x.rec?'recebido':'pago'}</small>`:`<small class="pend">pendente</small>`;
-      const ck=x.k==='l'||x.zero?'':`<button class="chk ${x.pago?'on':''}" data-act="${x.k==='f'?'payfixa':'payfat'}" data-id="${x.o.id}" aria-label="Pago">✓</button>`;
+      const st=x.k==='l'?(x.ag?(x.pago?`<small class="ok">${x.rec?'recebido':'pago'}</small>`:`<small class="pend">${(x.data||'')<TODAY?'atrasado':(x.data===TODAY?'hoje':'agendado')}</small>`):''):x.zero?'<small>sem valor</small>':x.pago?`<small class="ok">${x.rec?'recebido':'pago'}</small>`:`<small class="pend">pendente</small>`;
+      const ck=x.k==='l'?(x.ag?`<button class="chk ${x.pago?'on':''}" data-act="oklanc" data-id="${x.o.id}" aria-label="${x.rec?'Recebido':'Pago'}">✓</button>`:''):x.zero?'':`<button class="chk ${x.pago?'on':''}" data-act="${x.k==='f'?'payfixa':'payfat'}" data-id="${x.o.id}" aria-label="Pago">✓</button>`;
       return `<div class="li tap ${x.zero?'off':''}" ${act}>${cic(x.cat)}<div class="mid"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}${x.o.pn>1?' · '+x.o.pi+'/'+x.o.pn:''}</div></div><div class="v num ${x.tr?'':x.rec?'pos':'neg'}">${x.tr||x.rec?'':'-'}${fv(x.v)}${st}</div>${ck}</div>`}).join('')}</section>`).join(''):'<section class="card empty">Nada por aqui neste mês.</section>';
   return `<div class="hd sm"><div class="hdrow"><div class="ttl" style="margin:0">Transações</div>${mchip()}</div></div>
   <div style="height:12px"></div><div class="chips">${[['todas','Todas'],['rec','Receitas'],['des','Despesas'],['pend','Pendentes']].map(([k,l])=>`<button class="chip ${F===k?'on':''}" data-act="txf" data-v="${k}">${l}</button>`).join('')}</div>
@@ -953,6 +966,7 @@ function formLanc(l,modo,cardId){
         if(await saveDoc('lanc',o))toast('Salvo ✓');return;
       }
       const n=base.forma==='cartao'?pn:1;
+      if(base.forma==='conta'&&base.data>TODAY)base.agendado=true;
       if(n===1){const o={...base,id:uid(),valor:r2(v),criado:Date.now(),mes:base.forma==='cartao'?faturaMes(cardOf(base.cartao),base.data):base.data.slice(0,7)};if(await saveDoc('lanc',o))toast(tipo==='receita'?'Receita lançada ✓':'Despesa lançada ✓');return}
       const g=uid(),m0=faturaMes(cardOf(base.cartao),base.data),pv=Math.floor(v/n*100)/100;const arr=[];
       for(let i=0;i<n;i++){const val=i===n-1?r2(v-pv*(n-1)):pv;arr.push({...base,id:g+'-'+(i+1),grupo:g,pi:i+1,pn:n,valor:val,mes:addM(m0,i),criado:Date.now()})}
@@ -1248,6 +1262,7 @@ document.addEventListener('click',e=>{
     case 'add':return quickAdd();
     case 'txf':S.txF=v;return go('transacoes');
     case 'payfixa':return togglePagoFixa(id,b.dataset.m);
+    case 'oklanc':return toggleOkLanc(id);
     case 'payfat':return togglePagoFat(id,b.dataset.m);
     case 'editlanc':{const l=S.lanc.find(x=>x.id===id);return l&&(l.tipo==='transf'?formTransf(l):formLanc(l))}
     case 'transf':return formTransf();
