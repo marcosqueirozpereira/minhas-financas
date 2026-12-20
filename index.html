@@ -323,7 +323,7 @@ function RA(fn,...args){return API[fn](...args).catch(async e=>{if(!isAuthErr(e)
   try{const r=await SB.auth.refreshSession();if(r&&r.data&&r.data.session)return API[fn](...args)}catch(_){}
   sair('Sua sessão expirou. Entre de novo.');throw e})}
 async function load(silent){
-  try{const d=await RA('getAll');S.cfg=d.cfg;S.fixas=d.fixas||[];S.lanc=d.lanc||[];S.metas=d.metas||[];Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.err=null;S.auth='ok';render()}
+  try{const d=await RA('getAll');S.cfg=d.cfg;S.fixas=d.fixas||[];S.lanc=d.lanc||[];S.metas=d.metas||[];Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.err=null;S.auth='ok';render();abrirPre()}
   catch(e){if(isAuthErr(e))return;S.err=(navigator.onLine===false?'Sem internet. ':'')+'Não consegui carregar seus dados: '+((e&&e.message)||e);Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.auth='ok';render()}
 }
 let lastLoad=0;
@@ -602,12 +602,12 @@ function dicas(c){
 /* ---------- lembrete de contas a vencer ---------- */
 function lembrete(){
   if(S.mes!==CUR||S.hide||LS.get('mf_lem')===TODAY)return '';
-  const hoje=now.getDate(),ate=hoje+3;
-  const atr=atrasadas(),pend=pendentes(calc(CUR));
-  const venc=pend.filter(x=>x.dia&&x.dia<hoje);
+  // Só contas a vencer: aviso 1 dia antes (amanhã) e no dia do vencimento. Vencidas não aparecem aqui.
+  const hoje=now.getDate(),pend=pendentes(calc(CUR));
+  const am=new Date(now);am.setDate(am.getDate()+1);const amM=am.getFullYear()+'-'+pad(am.getMonth()+1);
   const hj=pend.filter(x=>x.dia===hoje);
-  const prox=pend.filter(x=>x.dia>hoje&&x.dia<=ate);
-  const late=[...atr,...venc];
+  const prox=(amM===CUR?pend:pendentes(calc(amM))).filter(x=>x.dia===am.getDate());
+  const late=[];
   const conf=S.lanc.filter(l=>agendado(l)&&!l.ok&&(l.data||'')<=TODAY);
   if(!late.length&&!hj.length&&!prox.length&&!conf.length)return '';
   const tot=a=>fmt(r2(sum(a,'v')));
@@ -616,7 +616,7 @@ function lembrete(){
   if(conf.length)L.push(`<div class="tip good"><span class="ic">✓</span><div><b>Confirme ${conf.length>1?'estes lançamentos':'este lançamento'}</b> · ${fmt(r2(sum(conf,'valor')))}<br><small>${conf.slice(0,2).map(l=>esc(l.desc||'Lançamento')).join(', ')}${conf.length>2?` e mais ${conf.length-2}`:''}: toque no ✓ em Transações quando ${conf.every(l=>l.tipo==='receita')?'o dinheiro entrar':'acontecer'}</small></div></div>`);
   if(late.length)L.push(`<div class="tip bad"><span class="ic">!</span><div><b>${late.length} ${late.length>1?'contas atrasadas':'conta atrasada'}</b> · ${tot(late)}<br><small>${nomes(late)}</small></div></div>`);
   if(hj.length)L.push(`<div class="tip warn"><span class="ic">${svg('bell')}</span><div><b>Vence hoje</b> · ${tot(hj)}<br><small>${nomes(hj)}</small></div></div>`);
-  if(prox.length)L.push(`<div class="tip warn"><span class="ic">${svg('cal')}</span><div><b>Vence${prox.length>1?'m':''} até dia ${Math.min(ate,31)}</b> · ${tot(prox)}<br><small>${nomes(prox)}</small></div></div>`);
+  if(prox.length)L.push(`<div class="tip warn"><span class="ic">${svg('cal')}</span><div><b>Vence${prox.length>1?'m':''} amanhã</b> · ${tot(prox)}<br><small>${nomes(prox)}</small></div></div>`);
   return `<section class="card lem"><h3>Lembrete <a data-act="lemok">ok, vi</a></h3><div data-act="txf" data-v="pend" style="cursor:pointer">${L.join('')}</div></section>`;
 }
 
@@ -667,9 +667,10 @@ function pendentes(c){
 function inicioControle(){const b=contas().filter(a=>a.saldo&&a.saldo.em).map(a=>a.saldo.em.slice(0,7)).sort();return b[0]||CUR}
 function atrasadas(){const out=[];let n=0;for(let k=inicioControle();k<CUR&&n<24;k=addM(k,1),n++)out.push(...pendentes(calc(k)));return out}
 function proximos(c,all){
-  const atr=S.mes===CUR?atrasadas():[];
-  const it=[...atr,...pendentes(c)];
-  if(!it.length)return '<div class="empty">Tudo pago neste mês. 🎉</div>';
+  // Na tela principal (all=false) mostra só as que ainda vão vencer; a lista completa continua em "ver todas".
+  const atr=all&&S.mes===CUR?atrasadas():[];
+  const it=[...atr,...pendentes(c).filter(x=>all||!(S.mes<CUR||isLate(x.dia)))];
+  if(!it.length)return all?'<div class="empty">Tudo pago neste mês. 🎉</div>':'<div class="empty">Nenhuma conta a vencer neste mês. 🎉</div>';
   const lim=all?it.length:Math.max(5,atr.length);
   return it.slice(0,lim).map(x=>{const old=x.M<S.mes;const late=old||isLate(x.dia);const st=old?`Atrasada · ${MES[+x.M.slice(5)-1].toLowerCase()}, dia ${x.dia||'?'}`:(late?'Venceu dia ':'Vence dia ')+(x.dia||'?');return `<div class="li">${cic(x.cat)}<div class="mid"><div class="t">${esc(x.nome)}</div><div class="s ${late?'neg':''}">${st}</div></div><div class="v num">${fv(x.v)}</div><button class="chk" data-act="${x.k==='f'?'payfixa':'payfat'}" data-id="${x.id}" data-m="${x.M}" aria-label="Confirmar pagamento">✓</button></div>`}).join('')+(it.length>lim?`<div class="muted mt">+ ${it.length-lim} contas</div>`:'');
 }
@@ -907,15 +908,16 @@ function quickAdd(){
 }
 
 /* lançamento no estilo "valor grande" */
-function formLanc(l,modo,cardId){
+function formLanc(l,modo,cardId,pre){
   const ed=!!l;
-  if(!l){const t=modo==='receita'?'receita':'despesa';l={tipo:t,data:TODAY,forma:modo==='cartao'?'cartao':'conta',cartao:modo==='cartao'?(cardId||(cards()[0]||{}).id):'',cat:t==='receita'?'salario':'mercado',pn:1}}
+  if(!l){const t=modo==='receita'?'receita':'despesa';l={tipo:t,data:TODAY,forma:modo==='cartao'?'cartao':'conta',cartao:modo==='cartao'?(cardId||(cards()[0]||{}).id):'',cat:t==='receita'?'salario':'mercado',pn:1};if(pre)Object.assign(l,pre)}
   let tipo=l.tipo==='receita'?'receita':'despesa',forma=l.forma==='cartao'&&cardOf(l.cartao)?l.cartao:'a:'+accOfItem(l),cat=l.cat,data=l.data||TODAY,pn=1;
   const isAcc=()=>forma.slice(0,2)==='a:';
   const cls=()=>tipo==='receita'?'rec':!isAcc()?'cc':'des';
   const ttl=()=>(ed?'Editar ':'Nova ')+(tipo==='receita'?'receita':!isAcc()?'despesa no cartão':'despesa');
   const ontem=(()=>{const d=new Date(now);d.setDate(d.getDate()-1);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())})();
   const body=`<div class="vhd ${cls()}" id="vhd"><div class="row"><b id="vttl">${ttl()}</b><button type="button" data-close aria-label="Fechar">✕</button></div><small id="vlbl">Valor</small><input name="valor" inputmode="decimal" class="num" placeholder="R$ 0,00" value="${valStr(l.valor)}" required></div>
+   ${pre?`<div class="hint" style="background:#ede9fe;color:#5b21b6;border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px">🧠 Veio do <b>Segundo Cérebro</b>. Confira e toque em <b>Salvar</b>.</div>`:''}
    ${ed?'':`<div class="seg" id="tsel"><button type="button" data-t="despesa">Despesa</button><button type="button" data-t="receita">Receita</button></div>`}
    <div class="frow"><span class="fi">${svg('cal')}</span><div class="fc"><div class="opts" id="dopts"><button type="button" class="opt" data-d="${TODAY}">Hoje</button><button type="button" class="opt" data-d="${ontem}">Ontem</button><button type="button" class="opt" data-d="outro">Outra data</button></div><input type="date" name="data" value="${data}" style="margin-top:6px" hidden></div></div>
    <div class="frow"><span class="fi">${svg('pen')}</span><div class="fc"><input name="desc" placeholder="Descrição (ex.: Atacadão, Uber…)" value="${esc(l.desc||'')}"></div></div>
@@ -1297,6 +1299,20 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='csvin'&&e.target.files[0]){importArquivo(e.target.files[0]);e.target.value=''}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+/* Ponte com o Segundo Cérebro (nível 1, só link):
+   ?novo=1&desc=...&valor=...&data=AAAA-MM-DD&cat=...&tipo=despesa|receita
+   Abre o formulário preenchido. Nada é salvo sozinho: você confere e toca em Salvar. */
+(function(){try{const q=new URLSearchParams(location.search);if(q.get('novo')!=='1')return;const p={};['desc','valor','data','cat','tipo'].forEach(k=>{const v=q.get(k);if(v)p[k]=String(v).slice(0,200)});sessionStorage.setItem('mf_pre',JSON.stringify(p));history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
+function abrirPre(){
+  let p=null;try{p=JSON.parse(sessionStorage.getItem('mf_pre')||'null')}catch(e){}
+  if(!p||!S.cfg)return;sessionStorage.removeItem('mf_pre');
+  const rec=p.tipo==='receita',desc=String(p.desc||'').trim().slice(0,120),v=parseVal(p.valor);
+  const data=/^\d{4}-\d{2}-\d{2}$/.test(p.data||'')?p.data:TODAY;
+  const list=cats().filter(c=>(c.tipo==='r')===rec),k=norm(p.cat||'');
+  const c=k&&(list.find(x=>x.id===p.cat)||list.find(x=>norm(x.nome)===k)||list.find(x=>norm(x.nome).includes(k)));
+  const pre={desc,data,cat:c?c.id:guessCat(desc+' '+(p.cat||''),rec)};if(v>0)pre.valor=r2(v);
+  setTimeout(()=>formLanc(null,rec?'receita':'despesa',null,pre),60);
+}
 render();boot();
 
 </script>
