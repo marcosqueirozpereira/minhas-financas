@@ -111,7 +111,7 @@ input,select{font:inherit;color:var(--ink)}
 .tile .tag{display:inline-block;margin-top:10px;font-size:12px;font-weight:700;background:rgba(255,255,255,.2);padding:4px 10px;border-radius:99px}
 .tile .tag.ok{background:#fff;color:#172033}
 /* tips */
-.tip{display:flex;gap:10px;padding:12px;border-radius:14px;margin-bottom:8px;font-size:13.5px}
+.sau h3 a{font-size:13px}.sau-top{display:flex;align-items:center;gap:14px;margin:4px 0 12px}.sau-n{width:64px;height:64px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;color:#fff;line-height:1}.sau-n b{font-size:24px}.sau-n small{font-size:10px;opacity:.85;margin-top:2px}.sau-n.good,.sau-bar i.good{background:var(--rec)}.sau-n.ok,.sau-bar i.ok{background:#2563eb}.sau-n.warn,.sau-bar i.warn{background:var(--warn)}.sau-n.bad,.sau-bar i.bad{background:var(--des)}.sau-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}.sau-m b{font-size:17px}.sau-m small{font-size:12.5px;color:var(--mut)}.sau-bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}.sau-bar i{display:block;height:100%;border-radius:8px}.sau-p{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:5px}.sau-p .row{display:flex;justify-content:space-between;font-size:14.5px}.sau-p small{font-size:12.5px}.tip:not(.good):not(.bad):not(.warn){background:var(--bg)}.tip:not(.good):not(.bad):not(.warn) .ic{background:#64748b}.tip{display:flex;gap:10px;padding:12px;border-radius:14px;margin-bottom:8px;font-size:13.5px}
 .tip:last-child{margin-bottom:0}
 .tip .ic{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
 .tip.bad{background:var(--dess)}.tip.bad .ic{background:var(--des)}
@@ -469,7 +469,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='2.9';
+const VERSAO='3.0';
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pwt');if(!b)return;e.preventDefault();const i=b.parentNode.querySelector('input');if(!i)return;const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'ocultar':'mostrar';b.setAttribute('aria-pressed',v);i.focus()});
 function guardadoHoje(){const r=contasRes();if(!r.length)return null;return r2(sum(r.map(saldoHoje).filter(x=>x!=null),x=>x))}
 function projAtual(){
@@ -567,7 +567,7 @@ function vPrincipal(){
 `}return `<div class="bal"><small>${ac!=null?`Saldo previsto no fim de ${mesN}`:`Resultado de ${mesN}`}</small><div class="v num">${fv(fim)}</div><div class="f">${S.hide?'':fim<0?`Se nada mudar, a conta fecha o mês no negativo`:`Se tudo sair como previsto, sobra esse valor`}</div></div></div>
 `})()}  <div class="pills"><div class="pill r" data-act="txf" data-v="rec" style="cursor:pointer"><span class="ic">${svg('up')}</span><div><small>Receitas</small><b class="num">${fv(c.rec)}</b></div></div><div class="pill d" data-act="txf" data-v="des" style="cursor:pointer"><span class="ic">${svg('down')}</span><div><small>Despesas</small><b class="num">${fv(c.desp)}</b></div></div></div>
   <div class="wrap">
-  ${lembrete()}${primeirosPassos()}${dicas(c)}
+  ${lembrete()}${primeirosPassos()}${cardSaude()}
   <section class="card"><h3>Contas a pagar <a data-act="txf" data-v="pend">ver todas</a></h3>${falta>0?`<p class="sub">Faltam <b>${fv(falta)}</b> para pagar neste mês</p>`:''}${proximos(c)}</section>
   <section class="card"><h3>Minhas contas <a data-act="tab" data-v="contas">gerenciar</a></h3>
     ${contas().map(a=>{const p=projConta(a,S.mes);const s=a.saldo;return `<div class="ccr" data-act="editconta" data-id="${a.id}"><span class="cic" style="background:${a.cor||'#2f5bea'};border-radius:12px">${svg('bank')}</span><div class="mid" style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(a.nome)}${isRes(a)?' <span class="tag">reserva</span>':''}</div><div class="s muted">${p==null?'':'fim do mês: '+fv(p)}</div></div><div style="text-align:right">${(()=>{const t=saldoHoje(a);return `<b class="num ${t<0?'neg':''}">${t==null?'–':fv(t)}</b><div class="muted" style="font-size:11px">hoje</div>`})()}</div></div>`}).join('')}
@@ -588,6 +588,87 @@ function vPrincipal(){
   <section class="card"><h3>Cartões de crédito <a data-act="tab" data-v="cartoes">ver todos</a></h3>${c.cards.length?c.cards.map(x=>`<div class="ccr" data-act="fatura" data-id="${x.id}"><span class="cic" style="background:${x.cor||'#7c4ddb'}">${svg('card')}</span><div class="mid" style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(x.nome)}</div><div class="s muted">Vence dia ${x.vencimento||'?'} · ${x.pago?'<span class="pos">paga</span>':'aberta'}</div></div><b class="num">${fv(x.total)}</b></div>`).join(''):'<div class="empty">Nenhum cartão cadastrado.</div>'}</section>
   <section class="card"><h3>Despesas por categoria <a data-act="tab" data-v="relatorios">relatórios</a></h3>${donut(c)}</section>
   </div>`;
+}
+/* ---------- saúde financeira: nota e insights (calculados no aparelho) ---------- */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function saude(M){
+  M=M||S.mes;
+  const ms=[M,addM(M,-1),addM(M,-2)].map(k=>calc(k)).filter(c=>c.rec>0);
+  if(!ms.length)return null;
+  const c=calc(M);
+  const R=sum(ms,'rec'),D=sum(ms,'desp');
+  const divs=sum(ms,x=>(x.byCat.dividas||0)+(x.byCat.juros||0));
+  const rot=sum(ms,x=>sum(x.lD.filter(l=>l.rotativo),'valor'));
+  const cart=c.rec>0?sum(c.cards,'total')/c.rec:0;
+  const despMed=D/ms.length;
+  const corr=M===CUR?contasCorr().map(saldoHoje).filter(x=>x!=null):[];
+  const saldoC=corr.length?r2(sum(corr,x=>x)):null;
+  const guard=guardadoHoje()||0;
+  // 1) sobra
+  const t=(R-D)/R;
+  const p1=t>=.10?25:t>=0?12.5+t*125:clamp(12.5+t*62.5,0,12.5);
+  // 2) dívidas
+  const d=divs/R;
+  let p2=d<=.15?25:d<=.30?25-(d-.15)/.15*12.5:d<=.50?12.5-(d-.30)/.20*12.5:0;if(rot>0)p2=Math.min(p2,8);
+  // 3) cartão
+  const p3=cart<=.30?25:cart>=.70?0:25-(cart-.30)/.40*25;
+  // 4) folga / reserva
+  const folga=(saldoC!=null&&saldoC<0)?0:(guard+Math.max(0,saldoC||0))/(despMed||1);
+  const p4=saldoC!=null&&saldoC<0?0:clamp(folga/3*25,0,25);
+  const acM=acumulado(M);const vermelho=(saldoC!=null&&saldoC<0)||(acM!=null&&acM<0);
+  let nota=Math.round(p1+p2+p3+p4);if(vermelho)nota=Math.min(nota,59);if(rot>0)nota=Math.min(nota,49);
+  const nivel=nota>=80?['Saudável','good']:nota>=60?['Estável','ok']:nota>=40?['Atenção','warn']:['Crítica','bad'];
+  const pil=[
+    {n:'Sobra no fim do mês',p:p1,v:`${Math.round(t*100)}% da renda`,ideal:'10% ou mais',d:'Quanto sobra do que entra, depois de todas as saídas (média dos últimos meses com dados).'},
+    {n:'Peso das dívidas',p:p2,v:`${Math.round(d*100)}% da renda${rot>0?' · tem rotativo':''}`,ideal:'até 15% (máximo 30%)',d:'Parcelamentos, empréstimos, juros e encargos em relação ao que entra.'},
+    {n:'Uso do cartão',p:p3,v:`${Math.round(cart*100)}% da renda do mês`,ideal:'até 30%',d:'Total das faturas do mês em relação às entradas do mês.'},
+    ...(vermelho||rot>0?[{n:'Limite da nota',p:null,v:rot>0?'máximo 49 enquanto houver rotativo':'máximo 59 enquanto a conta estiver no vermelho',ideal:'contas no positivo',d:'Usar o limite da conta ou o rotativo pesa mais do que qualquer outro ponto, então a nota fica travada até isso ser resolvido.'}]:[]),
+    {n:'Folga e reserva',p:p4,v:saldoC!=null&&saldoC<0?'conta no vermelho':`${folga.toFixed(1).replace('.',',')} ${folga>=1.95?'meses':'mês'} de gastos`,ideal:'3 meses ou mais',d:'Saldo das contas mais o que está guardado, comparado com o gasto médio de um mês.'}];
+  // insights
+  const I=[];
+  if(saldoC!=null&&saldoC<0)I.push(['bad','!',`Suas contas somam <b>${fmt(saldoC)}</b> hoje. Usar o limite da conta por muitos dias costuma ter juros altos: cobrir esse valor é prioridade.`,10]);
+  const ac=acumulado(M);
+  if(ac!=null&&ac<0)I.push(['bad','!',`Se nada mudar, ${ymLabel(M).split(' ')[0].toLowerCase()} fecha em <b>${fmt(ac)}</b>. Faltam ${fmt(-ac)} para empatar entradas e saídas.`,9]);
+  if(rot>0)I.push(['bad','!',`<b>${fmt(rot)}</b> de fatura não paga foi para o mês seguinte. O rotativo do cartão costuma ser a dívida mais cara: sair dele vem antes de tudo.`,9]);
+  const jr=sum(S.lanc.filter(l=>l.cat==='juros'&&l.mes>=addM(M,-2)&&l.mes<=M),'valor');
+  if(jr>0)I.push(['bad','!',`Nos últimos 3 meses foram <b>${fmt(jr)}</b> em juros, multas e encargos. É dinheiro que não volta.`,7]);
+  if(d>.30)I.push(['warn','%',`De cada R$ 100 que entram, <b>R$ ${Math.round(d*100)}</b> vão para dívidas e juros. Abaixo de R$ 30 a vida fica mais leve.`,6]);
+  const orc=(S.cfg&&S.cfg.orc)||{};
+  Object.keys(orc).forEach(k=>{const g=c.byCat[k]||0;if(orc[k]>0&&g>orc[k])I.push(['warn','!',`<b>${esc(catOf(k).nome)}</b> passou do limite do mês em ${fmt(g-orc[k])}.`,6])});
+  // categoria que mais subiu em relação aos 2 meses anteriores
+  const prev=[addM(M,-1),addM(M,-2)].map(k=>calc(k)).filter(x=>x.desp>0);
+  if(prev.length){let best=null;for(const k in c.byCat){if(k==='dividas'||k==='juros'||k==='ajuste')continue;const med=sum(prev,x=>x.byCat[k]||0)/prev.length;const dif=(c.byCat[k]||0)-med;if(med>0&&dif>=100&&dif/med>=.3&&(!best||dif>best[1]))best=[k,dif,med]}
+    if(best)I.push(['warn','↑',`<b>${esc(catOf(best[0]).nome)}</b>: ${fmt(c.byCat[best[0]])} neste mês, ${fmt(best[1])} acima da média dos meses anteriores.`,5])}
+  // maior categoria
+  const cs=Object.entries(c.byCat).filter(([k,v])=>v>0&&k!=='ajuste').sort((a,b)=>b[1]-a[1]);
+  if(cs.length&&c.desp>0){const[k,v]=cs[0];I.push(['info','i',`Seu maior gasto do mês é <b>${esc(catOf(k).nome)}</b>: ${Math.round(v/c.desp*100)}% de tudo que sai (${fmt(v)}).`,2])}
+  // parcelas que terminam
+  const parc=k=>sum(S.lanc.filter(l=>l.forma==='cartao'&&l.tipo!=='receita'&&(+l.pn||1)>1&&l.mes===k),'valor');
+  for(let i=1,a=parc(addM(M,1));i<=12;i++){const k=addM(M,i+1),b=parc(k);if(a-b>=100){I.push(['good','✓',`Em <b>${ymLabel(k).toLowerCase().replace(' ',' de ')}</b> terminam parcelas no cartão e a fatura alivia <b>${fmt(a-b)}</b> por mês.`,4]);break}a=b}
+  if(t>=0&&vermelho)I.push(['info','→',`No mês, entra mais do que sai (sobra de ${Math.round(t*100)}% da renda), mas essa sobra ainda está cobrindo o saldo negativo. Manter esse ritmo tira a conta do vermelho.`,3]);
+  else if(t>=.10)I.push(['good','✓',`Está sobrando <b>${Math.round(t*100)}%</b> do que entra. Separar uma parte assim que o dinheiro cair ajuda a montar a reserva.`,3]);
+  else if(t>=0&&D>0)I.push(['info','→',`Sobra apertada: ${Math.round(t*100)}% da renda. Chegar a 10% (${fmt(R/ms.length*.10)} por mês) já muda a nota.`,3]);
+  if(p4>=25)I.push(['good','✓','Você tem 3 meses ou mais de gastos guardados ou em conta. Ótima proteção para imprevistos.',2]);
+  I.sort((a,b)=>b[3]-a[3]);
+  return {nota,nivel,pil,ins:I,meses:ms.length};
+}
+function cardSaude(){
+  if(S.hide)return '';
+  const h=saude(S.mes);
+  if(!h)return `<section class="card sau"><h3>Saúde financeira</h3><p class="sub">Lance suas entradas do mês para ver sua nota e as dicas.</p></section>`;
+  const ant=saude(addM(S.mes,-1));const dif=ant?h.nota-ant.nota:0;
+  return `<section class="card sau" data-act="saude" style="cursor:pointer"><h3>Saúde financeira <a>detalhes</a></h3>
+    <div class="sau-top"><div class="sau-n ${h.nivel[1]}"><b class="num">${h.nota}</b><small>de 100</small></div><div class="sau-m"><b>${h.nivel[0]}</b>${ant&&dif?`<small>${dif>0?'▲ subiu':'▼ caiu'} ${Math.abs(dif)} desde ${ymLabel(addM(S.mes,-1)).split(' ')[0].toLowerCase()}</small>`:''}<div class="sau-bar"><i class="${h.nivel[1]}" style="width:${h.nota}%"></i></div></div></div>
+    ${h.ins.slice(0,3).map(([k,i,t])=>`<div class="tip ${k==='info'?'':k}"><span class="ic">${i}</span><div>${t}</div></div>`).join('')}</section>`;
+}
+function verSaude(){
+  const h=saude(S.mes);if(!h)return;
+  openSheet('Saúde financeira',`
+    <div class="sau-top" style="margin-bottom:6px"><div class="sau-n ${h.nivel[1]}"><b class="num">${h.nota}</b><small>de 100</small></div><div class="sau-m"><b>${h.nivel[0]}</b><small>${ymLabel(S.mes)} · base: ${h.meses} ${h.meses>1?'meses':'mês'} com entradas</small></div></div>
+    ${h.pil.map(p=>p.p==null?`<div class="sau-p"><div class="row"><b>⚠ ${p.n}</b></div><small><b>${p.v}</b></small><small class="muted">${p.d}</small></div>`:`<div class="sau-p"><div class="row"><b>${p.n}</b><span class="num">${Math.round(p.p)}/25</span></div><div class="sau-bar"><i class="${p.p>=20?'good':p.p>=12.5?'ok':p.p>=6?'warn':'bad'}" style="width:${p.p/25*100}%"></i></div><small><b>${p.v}</b> · ideal: ${p.ideal}</small><small class="muted">${p.d}</small></div>`).join('')}
+    ${h.ins.length?`<h3 style="margin:16px 0 8px">O que observar</h3>${h.ins.map(([k,i,t])=>`<div class="tip ${k==='info'?'':k}"><span class="ic">${i}</span><div>${t}</div></div>`).join('')}`:''}
+    <p class="muted" style="font-size:12px;margin-top:12px">A nota é calculada no seu aparelho com os seus lançamentos. É um termômetro para acompanhar a evolução, não uma recomendação financeira.</p>
+    <button class="btn sec" type="button" data-close>Fechar</button>`,f=>f.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet));
 }
 function dicas(c){
   const out=[];
@@ -1347,6 +1428,7 @@ document.addEventListener('click',e=>{
     case 'reload':toast('Atualizando…');return load(true);
     case 'feedback':return formFeedback();
     case 'lemok':LS.set('mf_lem',TODAY);return render();
+    case 'saude':return verSaude();
     case 'onbok':return saveCfg({onbOk:true});
     case 'onbreset':toast('Os primeiros passos voltaram para o início');return saveCfg({onbOk:false});
     case 'semcartao':return saveCfg({semCartao:true});
