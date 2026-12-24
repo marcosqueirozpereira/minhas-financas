@@ -456,27 +456,31 @@ function pendente(m,a){
   if(m.l){const l=m.l;if(agendado(l))return l.ok?depoisDoSaldo(a,l.okEm,l.okTs):true;return (l.data||'')>a.em||((l.data||'')===a.em&&(+l.criado||0)>(+a.ts||0))}
   if(!m.pg)return true;if(m.pg===true)return false;return pagoDepois(a,m.pg);
 }
+// Contas de meses anteriores ao saldo informado, pagas depois dele (ex.: condomínio de novembro pago em dezembro)
+function pagoAtrasado(acc,a){const base=a.em.slice(0,7);let v=0;for(let i=1;i<=6;i++){const k=addM(base,-i);v+=sum(movs(k).filter(m=>m.acc===acc.id&&pendente(m,a)&&realizado(m)&&(m.pg||m.l)),m=>m.s*m.v)}return r2(v)}
+function atrasoAberto(acc){if(!acc.saldo||!acc.saldo.em)return [];const out=[];for(let k=inicioControle();k<CUR;k=addM(k,1))out.push(...movs(k).filter(m=>m.acc===acc.id&&!m.l&&!m.pg&&m.s<0).map(m=>({...m,M:k})));return out}
 function projConta(acc,M){
   const a=acc.saldo;if(!a||!a.em)return null;const base=a.em.slice(0,7);if(M<base)return null;
-  let v=(+a.v||0)+sum(movs(base).filter(m=>m.acc===acc.id&&pendente(m,a)),m=>m.s*m.v);
+  let v=(+a.v||0)+pagoAtrasado(acc,a)+sum(movs(base).filter(m=>m.acc===acc.id&&pendente(m,a)),m=>m.s*m.v);
   let k=addM(base,1),n=0;while(k<=M&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id),m=>m.s*m.v);k=addM(k,1);n++}
+  if(M>=CUR)v-=sum(atrasoAberto(acc),'v');
   return r2(v);
 }
 function realizado(m){if(m.l)return agendado(m.l)?!!m.l.ok:(m.l.data||'')<=TODAY;return !!m.pg}
 function saldoHoje(acc){
   const a=acc.saldo;if(!a||!a.em)return null;const base=a.em.slice(0,7);if(base>CUR)return +a.v||0;
-  let v=(+a.v||0)+sum(movs(base).filter(m=>m.acc===acc.id&&pendente(m,a)&&realizado(m)),m=>m.s*m.v);
+  let v=(+a.v||0)+pagoAtrasado(acc,a)+sum(movs(base).filter(m=>m.acc===acc.id&&pendente(m,a)&&realizado(m)),m=>m.s*m.v);
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='3.0';
+const VERSAO='3.1';
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pwt');if(!b)return;e.preventDefault();const i=b.parentNode.querySelector('input');if(!i)return;const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'ocultar':'mostrar';b.setAttribute('aria-pressed',v);i.focus()});
 function guardadoHoje(){const r=contasRes();if(!r.length)return null;return r2(sum(r.map(saldoHoje).filter(x=>x!=null),x=>x))}
 function projAtual(){
-  const det=contasCorr().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo));return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
+  const det=contasCorr().filter(a=>a.saldo&&a.saldo.em&&a.saldo.em.slice(0,7)===S.mes).map(a=>{const mv=movs(S.mes).filter(m=>m.acc===a.id&&pendente(m,a.saldo)).concat(S.mes===CUR?atrasoAberto(a):[]);return {a,entra:mv.filter(m=>m.s>0),sai:mv.filter(m=>m.s<0)}});
   if(!det.length)return null;
   const entra=[].concat(...det.map(d=>d.entra)),sai=[].concat(...det.map(d=>d.sai));
-  const hoje=r2(sum(det,d=>+d.a.saldo.v||0)),tE=r2(sum(entra,'v')),tS=r2(sum(sai,'v'));
+  const hoje=r2(sum(det,d=>(+d.a.saldo.v||0)+pagoAtrasado(d.a,d.a.saldo))),tE=r2(sum(entra,'v')),tS=r2(sum(sai,'v'));
   return {M:S.mes,hoje,entra,sai,tE,tS,fim:r2(hoje+tE-tS)};
 }
 function acumulado(M){
@@ -561,7 +565,7 @@ function vPrincipal(){
   const fim=ac!=null?ac:c.saldo;const P=projAtual();const hoje=!!P;const veio=ac!=null&&!hoje?r2(ac-c.saldo):null;
   const fixas=r2(sum(c.fD,'real')),fats=r2(sum(c.cards,'total')),outros=r2(sum(c.conta,'valor'));
   const L=(t,s,v,cls,act)=>`<div class="rl" ${act?`data-act="tab" data-v="${act}" style="cursor:pointer"`:''}><div><div class="rt">${t}</div>${s?`<div class="rs">${s}</div>`:''}</div><div class="rv num ${cls||''}">${v}</div></div>`;
-  const falta=r2(c.desp-c.pago);
+  const falta=r2(c.desp-c.pago+(S.mes===CUR?sum(atrasadas(),'v'):0));
   return `<div class="hd"><div class="hdrow"><div class="hello">Olá! 👋</div><div style="display:flex;gap:8px;align-items:center">${mchip()}${eyeBtn()}</div></div>
     ${(()=>{const hj=contasCorr().map(saldoHoje).filter(x=>x!=null);if(S.mes===CUR&&hj.length){const t=r2(sum(hj,x=>x));const gu=guardadoHoje();return `<div class="bal" data-act="tab" data-v="contas" style="cursor:pointer"><small>Saldo em contas hoje</small><div class="v num">${fv(t)}</div><div class="f">${ac!=null?`Previsto no fim de ${mesN}: <b>${fv(fim)}</b>`:''}${gu!=null?`<br>Guardado em reservas: <b>${fv(gu)}</b>`:''}</div></div></div>
 `}return `<div class="bal"><small>${ac!=null?`Saldo previsto no fim de ${mesN}`:`Resultado de ${mesN}`}</small><div class="v num">${fv(fim)}</div><div class="f">${S.hide?'':fim<0?`Se nada mudar, a conta fecha o mês no negativo`:`Se tudo sair como previsto, sobra esse valor`}</div></div></div>
@@ -748,11 +752,11 @@ function pendentes(c){
   return [...c.fD.filter(f=>!f.pago&&f.real>0).map(f=>({k:'f',id:f.id,M:c.M,dia:+f.dia||0,nome:f.nome,v:f.real,cat:catOf(f.cat)})),
     ...c.cards.filter(x=>!x.pago&&x.restante>0).map(x=>({k:'c',id:x.id,M:c.M,dia:+x.vencimento||0,nome:'Fatura '+x.nome+(x.parcial>0?' (restante)':''),v:x.restante,cat:{cor:x.cor||'#7c4ddb',icone:'card'}}))].sort((a,b)=>a.dia-b.dia);
 }
-function inicioControle(){const b=contas().filter(a=>a.saldo&&a.saldo.em).map(a=>a.saldo.em.slice(0,7)).sort();return b[0]||CUR}
+function inicioControle(){const b=contas().filter(a=>a.saldo&&a.saldo.em).map(a=>a.saldo.em.slice(0,7)).sort();return addM(b[0]||CUR,-2)}
 function atrasadas(){const out=[];let n=0;for(let k=inicioControle();k<CUR&&n<24;k=addM(k,1),n++)out.push(...pendentes(calc(k)));return out}
 function proximos(c,all){
-  // Na tela principal (all=false) mostra só as que ainda vão vencer; a lista completa continua em "ver todas".
-  const atr=all&&S.mes===CUR?atrasadas():[];
+  // Contas não pagas de meses anteriores vêm para o mês atual. Na tela principal, do mês atual só as que ainda vão vencer.
+  const atr=S.mes===CUR?atrasadas():[];
   const it=[...atr,...pendentes(c).filter(x=>all||!(S.mes<CUR||isLate(x.dia)))];
   if(!it.length)return all?'<div class="empty">Tudo pago neste mês. 🎉</div>':'<div class="empty">Nenhuma conta a vencer neste mês. 🎉</div>';
   const lim=all?it.length:Math.max(5,atr.length);
