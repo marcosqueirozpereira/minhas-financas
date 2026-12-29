@@ -324,6 +324,7 @@ function RA(fn,...args){return API[fn](...args).catch(async e=>{if(!isAuthErr(e)
   try{const r=await SB.auth.refreshSession();if(r&&r.data&&r.data.session)return API[fn](...args)}catch(_){}
   sair('Sua sessão expirou. Entre de novo.');throw e})}
 async function load(silent){
+  try{const{data}=await SB.auth.getSession();const u=data&&data.session&&data.session.user;S.nome=((u&&u.user_metadata&&u.user_metadata.name)||'').trim()}catch(e){}
   try{const d=await RA('getAll');S.cfg=d.cfg;S.fixas=d.fixas||[];S.lanc=d.lanc||[];S.metas=d.metas||[];Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.err=null;S.auth='ok';render();abrirPre()}
   catch(e){if(isAuthErr(e))return;S.err=(navigator.onLine===false?'Sem internet. ':'')+'Não consegui carregar seus dados: '+((e&&e.message)||e);Object.keys(S.loaded).forEach(k=>S.loaded[k]=true);S.auth='ok';render()}
 }
@@ -473,7 +474,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='3.1';
+const VERSAO='3.2';
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pwt');if(!b)return;e.preventDefault();const i=b.parentNode.querySelector('input');if(!i)return;const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'ocultar':'mostrar';b.setAttribute('aria-pressed',v);i.focus()});
 function guardadoHoje(){const r=contasRes();if(!r.length)return null;return r2(sum(r.map(saldoHoje).filter(x=>x!=null),x=>x))}
 function projAtual(){
@@ -523,7 +524,7 @@ function loginView(){
   const msg=`<div class="err">${esc(S.loginErr||'')}</div>${S.loginMsg?`<div class="okmsg">${esc(S.loginMsg)}</div>`:''}`;
   const link=(md,t)=>`<button type="button" class="lnk" data-am="${md}">${t}</button>`;
   const T={entrar:['Entre com seu e-mail e senha',email+pw('senha','Senha','current-password'),'Entrar',link('criar','Criar uma conta')+link('esqueci','Esqueci a senha')],
-    criar:['Crie sua conta grátis',email+pw('senha','Senha (mín. 8, com letras e números)','new-password')+pw('senha2','Repita a senha','new-password'),'Criar conta',link('entrar','Já tenho conta')],
+    criar:['Crie sua conta grátis',`<div class="f"><input name="nome" value="${esc(S.loginNome||'')}" placeholder="Seu nome" autocomplete="name" autocapitalize="words" maxlength="60" required></div>`+email+pw('senha','Senha (mín. 8, com letras e números)','new-password')+pw('senha2','Repita a senha','new-password'),'Criar conta',link('entrar','Já tenho conta')],
     esqueci:['Vamos te mandar um link para criar uma nova senha',email,'Enviar link',link('entrar','Voltar')],
     novasenha:['Escolha sua nova senha',pw('senha','Nova senha (mín. 8, com letras e números)','new-password')+pw('senha2','Repita a nova senha','new-password'),'Salvar nova senha','']}[m];
   return `<form class="login" id="lf" autocomplete="on" novalidate><div class="logo">${svg('wallet')}</div><h1>Minhas Finanças</h1><p>${T[0]}</p>${T[1]}${msg}
@@ -544,12 +545,13 @@ async function acaoLogin(f){
   const email=g('email').trim();if(email){S.loginEmail=email;LS.set('mf_email',email)}
   S.loginErr='';S.loginMsg='';
   if(m!=='novasenha'&&!/^\S+@\S+\.\S+$/.test(email)){S.loginErr='Digite um e-mail válido.';render();return}
+  const nome=g('nome').trim().replace(/\s+/g,' ').slice(0,60);if(m==='criar'){S.loginNome=nome;if(nome.length<2){S.loginErr='Digite seu nome.';render();return}}
   if((m==='criar'||m==='novasenha')){if(senhaFraca(g('senha'))){S.loginErr='Use pelo menos 8 caracteres, com letras e números.';render();return}if(g('senha')!==g('senha2')){S.loginErr='As duas senhas não são iguais.';render();return}}
   if(m==='entrar'&&!g('senha')){S.loginErr='Digite sua senha.';render();return}
   S.entrando=true;render();
   try{
     if(m==='entrar'){const r=await SB.auth.signInWithPassword({email,password:g('senha')});if(r.error)throw r.error;S.entrando=false;S.auth='loading';render();lastLoad=Date.now();load();return}
-    if(m==='criar'){const r=await SB.auth.signUp({email,password:g('senha'),options:{emailRedirectTo:volta}});if(r.error)throw r.error;
+    if(m==='criar'){const r=await SB.auth.signUp({email,password:g('senha'),options:{emailRedirectTo:volta,data:{name:nome}}});if(r.error)throw r.error;
       if(r.data&&r.data.session){S.entrando=false;S.auth='loading';render();load();return}
       S.authMode='entrar';S.loginMsg='Pronto! Enviamos um link de confirmação para '+email+'. Abra o link no celular para ativar a conta e depois entre aqui.'}
     if(m==='esqueci'){const r=await SB.auth.resetPasswordForEmail(email,{redirectTo:volta});if(r.error)throw r.error;S.authMode='entrar';S.loginMsg='Se esse e-mail tiver conta, enviamos um link para criar uma nova senha.'}
@@ -566,12 +568,12 @@ function vPrincipal(){
   const fixas=r2(sum(c.fD,'real')),fats=r2(sum(c.cards,'total')),outros=r2(sum(c.conta,'valor'));
   const L=(t,s,v,cls,act)=>`<div class="rl" ${act?`data-act="tab" data-v="${act}" style="cursor:pointer"`:''}><div><div class="rt">${t}</div>${s?`<div class="rs">${s}</div>`:''}</div><div class="rv num ${cls||''}">${v}</div></div>`;
   const falta=r2(c.desp-c.pago+(S.mes===CUR?sum(atrasadas(),'v'):0));
-  return `<div class="hd"><div class="hdrow"><div class="hello">Olá! 👋</div><div style="display:flex;gap:8px;align-items:center">${mchip()}${eyeBtn()}</div></div>
+  return `<div class="hd"><div class="hdrow"><div class="hello">Olá${S.nome?', '+esc(S.nome.split(' ')[0]):''}! 👋</div><div style="display:flex;gap:8px;align-items:center">${mchip()}${eyeBtn()}</div></div>
     ${(()=>{const hj=contasCorr().map(saldoHoje).filter(x=>x!=null);if(S.mes===CUR&&hj.length){const t=r2(sum(hj,x=>x));const gu=guardadoHoje();return `<div class="bal" data-act="tab" data-v="contas" style="cursor:pointer"><small>Saldo em contas hoje</small><div class="v num">${fv(t)}</div><div class="f">${ac!=null?`Previsto no fim de ${mesN}: <b>${fv(fim)}</b>`:''}${gu!=null?`<br>Guardado em reservas: <b>${fv(gu)}</b>`:''}</div></div></div>
 `}return `<div class="bal"><small>${ac!=null?`Saldo previsto no fim de ${mesN}`:`Resultado de ${mesN}`}</small><div class="v num">${fv(fim)}</div><div class="f">${S.hide?'':fim<0?`Se nada mudar, a conta fecha o mês no negativo`:`Se tudo sair como previsto, sobra esse valor`}</div></div></div>
 `})()}  <div class="pills"><div class="pill r" data-act="txf" data-v="rec" style="cursor:pointer"><span class="ic">${svg('up')}</span><div><small>Receitas</small><b class="num">${fv(c.rec)}</b></div></div><div class="pill d" data-act="txf" data-v="des" style="cursor:pointer"><span class="ic">${svg('down')}</span><div><small>Despesas</small><b class="num">${fv(c.desp)}</b></div></div></div>
   <div class="wrap">
-  ${lembrete()}${primeirosPassos()}${cardSaude()}
+  ${!S.nome&&!LS.get('mf_nomeok')?`<section class="card"><div class="tip"><span class="ic">👋</span><div><b>Como podemos te chamar?</b><br><small>Coloque seu nome para o app te cumprimentar.</small><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="padding:8px 14px;width:auto;font-size:14px;white-space:nowrap" data-act="nome">Colocar nome</button><button class="btn sec" style="padding:8px 14px;width:auto;font-size:14px;white-space:nowrap" data-act="nomeok">Agora não</button></div></div></div></section>`:''}${lembrete()}${primeirosPassos()}${cardSaude()}
   <section class="card"><h3>Contas a pagar <a data-act="txf" data-v="pend">ver todas</a></h3>${falta>0?`<p class="sub">Faltam <b>${fv(falta)}</b> para pagar neste mês</p>`:''}${proximos(c)}</section>
   <section class="card"><h3>Minhas contas <a data-act="tab" data-v="contas">gerenciar</a></h3>
     ${contas().map(a=>{const p=projConta(a,S.mes);const s=a.saldo;return `<div class="ccr" data-act="editconta" data-id="${a.id}"><span class="cic" style="background:${a.cor||'#2f5bea'};border-radius:12px">${svg('bank')}</span><div class="mid" style="flex:1;min-width:0"><div class="t" style="font-weight:600">${esc(a.nome)}${isRes(a)?' <span class="tag">reserva</span>':''}</div><div class="s muted">${p==null?'':'fim do mês: '+fv(p)}</div></div><div style="text-align:right">${(()=>{const t=saldoHoje(a);return `<b class="num ${t<0?'neg':''}">${t==null?'–':fv(t)}</b><div class="muted" style="font-size:11px">hoje</div>`})()}</div></div>`}).join('')}
@@ -724,6 +726,15 @@ function primeirosPassos(){
 }
 
 /* ---------- sugestões e erros ---------- */
+function formNome(){
+  openSheet('Seu nome',`<div class="f"><label>Como você quer ser chamado?</label><input name="nome" value="${esc(S.nome||'')}" placeholder="Seu nome" autocomplete="name" autocapitalize="words" maxlength="60"></div>
+    <button class="btn" type="submit">Salvar</button>`,f=>{
+    setTimeout(()=>{try{f.nome.focus()}catch(e){}},150);
+    f.onsubmit=async e=>{e.preventDefault();const n=f.nome.value.trim().replace(/\s+/g,' ').slice(0,60);if(n.length<2){toast('Digite seu nome.');return}
+      try{const r=await SB.auth.updateUser({data:{name:n}});if(r.error)throw r.error;S.nome=n;closeSheet();render();toast('Prazer, '+n.split(' ')[0]+'! ✓')}
+      catch(err){toast('Não consegui salvar: '+((err&&err.message)||err))}};
+  });
+}
 function formFeedback(){
   const T=[['sugestao','💡 Sugestão'],['erro','🐞 Erro'],['elogio','👏 Elogio']];
   openSheet('Enviar sugestão ou erro',`<p class="muted" style="margin-bottom:10px">Conte o que achou, o que faltou ou o que deu errado. Sua mensagem vai direto para quem cuida do app.</p>
@@ -817,6 +828,9 @@ function vMais(){
   const M=(act,ic,cor,t,em,v)=>`<button class="mi" data-act="${act}"${v?` data-v="${v}"`:''}><span class="cic" style="background:${cor}">${svg(ic)}</span><span>${t}</span>${em?`<em>${em}</em>`:''}</button>`;
   const sa=S.cfg.saldoAtual;
   return `<div class="hd sm"><div class="hdrow"><div class="ttl" style="margin:0">Mais</div>${eyeBtn()}</div></div><div style="height:12px"></div><div class="wrap">
+  <section class="card" style="padding:4px 16px"><h3 style="margin:12px 0 2px">Sua conta</h3>
+    ${M('nome','pen','#0f766e','Seu nome',S.nome?esc(S.nome):'adicionar')}
+  </section>
   <section class="card" style="padding:4px 16px"><h3 style="margin:12px 0 2px">Cadastros</h3>
     ${M('tab','card','#7c4ddb','Cartões de crédito',cards().length+'','cartoes')}
     ${M('fixasd','receipt','#e5484d','Contas fixas',S.fixas.filter(f=>f.tipo!=='receita').length+'')}
@@ -1431,6 +1445,8 @@ document.addEventListener('click',e=>{
     case 'novaconta':return formConta();
     case 'reload':toast('Atualizando…');return load(true);
     case 'feedback':return formFeedback();
+    case 'nome':return formNome();
+    case 'nomeok':LS.set('mf_nomeok','1');return render();
     case 'lemok':LS.set('mf_lem',TODAY);return render();
     case 'saude':return verSaude();
     case 'onbok':return saveCfg({onbOk:true});
