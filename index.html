@@ -474,7 +474,7 @@ function saldoHoje(acc){
   let k=addM(base,1),n=0;while(k<=CUR&&n<60){v+=sum(movs(k).filter(m=>m.acc===acc.id&&realizado(m)),m=>m.s*m.v);k=addM(k,1);n++}
   return r2(v);
 }
-const VERSAO='3.2';
+const VERSAO='3.3';
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.pwt');if(!b)return;e.preventDefault();const i=b.parentNode.querySelector('input');if(!i)return;const v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'ocultar':'mostrar';b.setAttribute('aria-pressed',v);i.focus()});
 function guardadoHoje(){const r=contasRes();if(!r.length)return null;return r2(sum(r.map(saldoHoje).filter(x=>x!=null),x=>x))}
 function projAtual(){
@@ -597,15 +597,38 @@ function vPrincipal(){
 }
 /* ---------- saúde financeira: nota e insights (calculados no aparelho) ---------- */
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Empréstimo que entra na conta não é renda: aumenta o saldo, mas tem de ser devolvido.
+const ehEmprestimo=l=>l.tipo==='receita'&&/empr[eé]stimo|consignado|cr[eé]dito pessoal/i.test((l.desc||'')+' '+(catOf(l.cat).nome||''));
+// Dia em que a fatura foi quitada ('' = quitada sem data registrada, null = ainda aberta)
+function quitadaEm(cartao,mes){
+  const x=calc(mes).cards.find(k=>k.id===cartao);if(!x||!x.pago)return null;
+  const p=((S.cfg&&S.cfg.faturasPagas)||{})[cartao+'|'+mes];
+  if(p){if(typeof p==='object')return p.em||'';if(typeof p==='number')return diaDe(p);return String(p).length===10?String(p):''}
+  return x.pags.map(l=>l.data||'').sort().pop()||'';
+}
+// Fatura não paga que foi para o mês seguinte e continuava em aberto no fim do mês M (ou hoje, se M é o mês atual)
+function rotativoAberto(M){
+  const ate=M<CUR?M+'-31':TODAY,por={};
+  S.lanc.filter(l=>l.rotativo&&l.tipo!=='receita'&&l.forma==='cartao'&&l.mes<=addM(M,1)&&(l.data||'')<=ate).forEach(l=>{
+    const q=quitadaEm(l.cartao,l.mes);if(q!==null&&q<=ate)return;
+    const k=l.cartao+'|'+l.mes;por[k]=(por[k]||0)+(+l.valor||0)});
+  return r2(sum(Object.keys(por),k=>{const[c,m]=k.split('|');const x=calc(m).cards.find(y=>y.id===c);return x&&!x.pago?Math.min(por[k],Math.max(0,x.restante)):por[k]}));
+}
+// Números do mês para a nota: sem empréstimo na renda e sem contar de novo a fatura que rolou (as compras já contaram no mês delas)
+function mesReal(M){
+  const c=calc(M),emp=sum(c.lR.filter(ehEmprestimo),'valor'),rol=c.lD.filter(l=>l.rotativo);
+  const rolT=sum(rol,'valor'),rolD=sum(rol.filter(l=>l.cat==='dividas'||l.cat==='juros'),'valor');
+  return {M,rec:r2(c.rec-emp),desp:r2(c.desp-rolT),div:r2((c.byCat.dividas||0)+(c.byCat.juros||0)-rolD),cart:r2(sum(c.cards,'total')-sum(rol.filter(l=>l.forma==='cartao'),'valor')),emp:r2(emp)};
+}
 function saude(M){
   M=M||S.mes;
-  const ms=[M,addM(M,-1),addM(M,-2)].map(k=>calc(k)).filter(c=>c.rec>0);
+  const ms=[M,addM(M,-1),addM(M,-2)].map(mesReal).filter(c=>c.rec>0&&c.desp>0);
   if(!ms.length)return null;
-  const c=calc(M);
+  const c=calc(M),mr=mesReal(M);
   const R=sum(ms,'rec'),D=sum(ms,'desp');
-  const divs=sum(ms,x=>(x.byCat.dividas||0)+(x.byCat.juros||0));
-  const rot=sum(ms,x=>sum(x.lD.filter(l=>l.rotativo),'valor'));
-  const cart=c.rec>0?sum(c.cards,'total')/c.rec:0;
+  const divs=sum(ms,'div'),emp=sum(ms,'emp');
+  const rot=rotativoAberto(M);
+  const cart=mr.rec>0?mr.cart/mr.rec:0;
   const despMed=D/ms.length;
   const corr=M===CUR?contasCorr().map(saldoHoje).filter(x=>x!=null):[];
   const saldoC=corr.length?r2(sum(corr,x=>x)):null;
@@ -625,29 +648,33 @@ function saude(M){
   let nota=Math.round(p1+p2+p3+p4);if(vermelho)nota=Math.min(nota,59);if(rot>0)nota=Math.min(nota,49);
   const nivel=nota>=80?['Saudável','good']:nota>=60?['Estável','ok']:nota>=40?['Atenção','warn']:['Crítica','bad'];
   const pil=[
-    {n:'Sobra no fim do mês',p:p1,v:`${Math.round(t*100)}% da renda`,ideal:'10% ou mais',d:'Quanto sobra do que entra, depois de todas as saídas (média dos últimos meses com dados).'},
-    {n:'Peso das dívidas',p:p2,v:`${Math.round(d*100)}% da renda${rot>0?' · tem rotativo':''}`,ideal:'até 15% (máximo 30%)',d:'Parcelamentos, empréstimos, juros e encargos em relação ao que entra.'},
+    {n:'Sobra no fim do mês',p:p1,v:`${Math.round(t*100)}% da renda`,ideal:'10% ou mais',d:'Quanto sobra do que entra, depois de todas as saídas (média dos últimos meses com dados).'+(emp>0?` Não conta como renda: ${fmt(emp)} de empréstimo.`:'')},
+    {n:'Peso das dívidas',p:p2,v:`${Math.round(d*100)}% da renda${rot>0?' · tem rotativo em aberto':''}`,ideal:'até 15% (máximo 30%)',d:'Parcelamentos, empréstimos, juros e encargos em relação ao que entra.'},
     {n:'Uso do cartão',p:p3,v:`${Math.round(cart*100)}% da renda do mês`,ideal:'até 30%',d:'Total das faturas do mês em relação às entradas do mês.'},
-    ...(vermelho||rot>0?[{n:'Limite da nota',p:null,v:rot>0?'máximo 49 enquanto houver rotativo':'máximo 59 enquanto a conta estiver no vermelho',ideal:'contas no positivo',d:'Usar o limite da conta ou o rotativo pesa mais do que qualquer outro ponto, então a nota fica travada até isso ser resolvido.'}]:[]),
+    ...(vermelho||rot>0?[{n:'Limite da nota',p:null,v:rot>0?'máximo 49 enquanto houver rotativo em aberto':'máximo 59 enquanto a conta estiver no vermelho',ideal:'contas no positivo',d:'Usar o limite da conta ou o rotativo pesa mais do que qualquer outro ponto, então a nota fica travada até isso ser resolvido.'}]:[]),
     {n:'Folga e reserva',p:p4,v:saldoC!=null&&saldoC<0?'conta no vermelho':`${folga.toFixed(1).replace('.',',')} ${folga>=1.95?'meses':'mês'} de gastos`,ideal:'3 meses ou mais',d:'Saldo das contas mais o que está guardado, comparado com o gasto médio de um mês.'}];
   // insights
   const I=[];
   if(saldoC!=null&&saldoC<0)I.push(['bad','!',`Suas contas somam <b>${fmt(saldoC)}</b> hoje. Usar o limite da conta por muitos dias costuma ter juros altos: cobrir esse valor é prioridade.`,10]);
   const ac=acumulado(M);
   if(ac!=null&&ac<0)I.push(['bad','!',`Se nada mudar, ${ymLabel(M).split(' ')[0].toLowerCase()} fecha em <b>${fmt(ac)}</b>. Faltam ${fmt(-ac)} para empatar entradas e saídas.`,9]);
-  if(rot>0)I.push(['bad','!',`<b>${fmt(rot)}</b> de fatura não paga foi para o mês seguinte. O rotativo do cartão costuma ser a dívida mais cara: sair dele vem antes de tudo.`,9]);
+  if(rot>0)I.push(['bad','!',`<b>${fmt(rot)}</b> de fatura foi para o mês seguinte ${M<CUR?'sem ser pago':'e continua em aberto'}. O rotativo do cartão costuma ser a dívida mais cara: sair dele vem antes de tudo.`,9]);
+  if(M===CUR&&ac!=null&&ac>=0){const px=[1,2,3].map(i=>addM(M,i)).map(k=>[k,acumulado(k)]).find(x=>x[1]!=null&&x[1]<0);if(px)I.push(['warn','!',`Pelo que está lançado, <b>${ymLabel(px[0]).toLowerCase().replace(' ',' de ')}</b> fecha em <b>${fmt(px[1])}</b>. Ainda dá tempo de ajustar.`,8])}
   const jr=sum(S.lanc.filter(l=>l.cat==='juros'&&l.mes>=addM(M,-2)&&l.mes<=M),'valor');
   if(jr>0)I.push(['bad','!',`Nos últimos 3 meses foram <b>${fmt(jr)}</b> em juros, multas e encargos. É dinheiro que não volta.`,7]);
   if(d>.30)I.push(['warn','%',`De cada R$ 100 que entram, <b>R$ ${Math.round(d*100)}</b> vão para dívidas e juros. Abaixo de R$ 30 a vida fica mais leve.`,6]);
   const orc=(S.cfg&&S.cfg.orc)||{};
   Object.keys(orc).forEach(k=>{const g=c.byCat[k]||0;if(orc[k]>0&&g>orc[k])I.push(['warn','!',`<b>${esc(catOf(k).nome)}</b> passou do limite do mês em ${fmt(g-orc[k])}.`,6])});
   // categoria que mais subiu em relação aos 2 meses anteriores
-  const prev=[addM(M,-1),addM(M,-2)].map(k=>calc(k)).filter(x=>x.desp>0);
-  if(prev.length){let best=null;for(const k in c.byCat){if(k==='dividas'||k==='juros'||k==='ajuste')continue;const med=sum(prev,x=>x.byCat[k]||0)/prev.length;const dif=(c.byCat[k]||0)-med;if(med>0&&dif>=100&&dif/med>=.3&&(!best||dif>best[1]))best=[k,dif,med]}
-    if(best)I.push(['warn','↑',`<b>${esc(catOf(best[0]).nome)}</b>: ${fmt(c.byCat[best[0]])} neste mês, ${fmt(best[1])} acima da média dos meses anteriores.`,5])}
+  const varCat=x=>{const o={};x.lD.filter(l=>!l.rotativo).forEach(l=>{o[l.cat||'outros']=(o[l.cat||'outros']||0)+(+l.valor||0)});return o};
+  const prev=[addM(M,-1),addM(M,-2)].map(k=>calc(k)).filter(x=>x.rec>0&&x.lD.length>=10).map(varCat),vc=varCat(c);
+  if(prev.length){let best=null;for(const k in vc){if(k==='dividas'||k==='juros'||k==='ajuste')continue;const med=sum(prev,x=>x[k]||0)/prev.length;const dif=vc[k]-med;if(med>0&&dif>=100&&dif/med>=.3&&(!best||dif>best[1]))best=[k,dif,med]}
+    if(best)I.push(['warn','↑',`<b>${esc(catOf(best[0]).nome)}</b>: ${fmt(vc[best[0]])} neste mês fora as contas fixas, ${fmt(best[1])} acima da média dos meses anteriores.`,5])}
+  if(emp>0)I.push(['info','i',`<b>${fmt(emp)}</b> de empréstimo entrou na conta. A nota não conta esse valor como renda, porque ele volta em parcelas.`,6]);
   // maior categoria
-  const cs=Object.entries(c.byCat).filter(([k,v])=>v>0&&k!=='ajuste').sort((a,b)=>b[1]-a[1]);
-  if(cs.length&&c.desp>0){const[k,v]=cs[0];I.push(['info','i',`Seu maior gasto do mês é <b>${esc(catOf(k).nome)}</b>: ${Math.round(v/c.desp*100)}% de tudo que sai (${fmt(v)}).`,2])}
+  const bc={...c.byCat};c.lD.filter(l=>l.rotativo).forEach(l=>{const k=l.cat||'outros';bc[k]=(bc[k]||0)-(+l.valor||0)});
+  const cs=Object.entries(bc).filter(([k,v])=>v>0&&k!=='ajuste').sort((a,b)=>b[1]-a[1]);
+  if(cs.length&&mr.desp>0){const[k,v]=cs[0];I.push(['info','i',`Seu maior gasto do mês é <b>${esc(catOf(k).nome)}</b>: ${Math.round(v/mr.desp*100)}% de tudo que sai (${fmt(v)}).`,2])}
   // parcelas que terminam
   const parc=k=>sum(S.lanc.filter(l=>l.forma==='cartao'&&l.tipo!=='receita'&&(+l.pn||1)>1&&l.mes===k),'valor');
   for(let i=1,a=parc(addM(M,1));i<=12;i++){const k=addM(M,i+1),b=parc(k);if(a-b>=100){I.push(['good','✓',`Em <b>${ymLabel(k).toLowerCase().replace(' ',' de ')}</b> terminam parcelas no cartão e a fatura alivia <b>${fmt(a-b)}</b> por mês.`,4]);break}a=b}
@@ -656,7 +683,7 @@ function saude(M){
   else if(t>=0&&D>0)I.push(['info','→',`Sobra apertada: ${Math.round(t*100)}% da renda. Chegar a 10% (${fmt(R/ms.length*.10)} por mês) já muda a nota.`,3]);
   if(p4>=25)I.push(['good','✓','Você tem 3 meses ou mais de gastos guardados ou em conta. Ótima proteção para imprevistos.',2]);
   I.sort((a,b)=>b[3]-a[3]);
-  return {nota,nivel,pil,ins:I,meses:ms.length};
+  return {nota,nivel,pil,ins:I,meses:ms.length,conf:['','baixa','média','alta'][ms.length]};
 }
 function cardSaude(){
   if(S.hide)return '';
@@ -670,7 +697,7 @@ function cardSaude(){
 function verSaude(){
   const h=saude(S.mes);if(!h)return;
   openSheet('Saúde financeira',`
-    <div class="sau-top" style="margin-bottom:6px"><div class="sau-n ${h.nivel[1]}"><b class="num">${h.nota}</b><small>de 100</small></div><div class="sau-m"><b>${h.nivel[0]}</b><small>${ymLabel(S.mes)} · base: ${h.meses} ${h.meses>1?'meses':'mês'} com entradas</small></div></div>
+    <div class="sau-top" style="margin-bottom:6px"><div class="sau-n ${h.nivel[1]}"><b class="num">${h.nota}</b><small>de 100</small></div><div class="sau-m"><b>${h.nivel[0]}</b><small>${ymLabel(S.mes)} · base: ${h.meses} ${h.meses>1?'meses':'mês'} com dados · confiança ${h.conf}</small></div></div>
     ${h.pil.map(p=>p.p==null?`<div class="sau-p"><div class="row"><b>⚠ ${p.n}</b></div><small><b>${p.v}</b></small><small class="muted">${p.d}</small></div>`:`<div class="sau-p"><div class="row"><b>${p.n}</b><span class="num">${Math.round(p.p)}/25</span></div><div class="sau-bar"><i class="${p.p>=20?'good':p.p>=12.5?'ok':p.p>=6?'warn':'bad'}" style="width:${p.p/25*100}%"></i></div><small><b>${p.v}</b> · ideal: ${p.ideal}</small><small class="muted">${p.d}</small></div>`).join('')}
     ${h.ins.length?`<h3 style="margin:16px 0 8px">O que observar</h3>${h.ins.map(([k,i,t])=>`<div class="tip ${k==='info'?'':k}"><span class="ic">${i}</span><div>${t}</div></div>`).join('')}`:''}
     <p class="muted" style="font-size:12px;margin-top:12px">A nota é calculada no seu aparelho com os seus lançamentos. É um termômetro para acompanhar a evolução, não uma recomendação financeira.</p>
@@ -679,10 +706,10 @@ function verSaude(){
 function dicas(c){
   const out=[];
   const juros=sum(S.lanc.filter(l=>l.cat==='juros'&&l.mes>=addM(S.mes,-2)&&l.mes<=S.mes),'valor');
-  const rolado=sum(c.lD.filter(l=>l.rotativo),'valor');
-  if(rolado>0)out.push(['bad','!',`<b>${fmt(rolado)}</b> de fatura anterior não paga entrou neste mês. O rotativo do cartão costuma ser a dívida mais cara que existe: sair dele é a prioridade nº 1.`]);
+  const rolado=rotativoAberto(c.M),mr=mesReal(c.M);
+  if(rolado>0)out.push(['bad','!',`<b>${fmt(rolado)}</b> de fatura foi para o mês seguinte e continua em aberto. O rotativo do cartão costuma ser a dívida mais cara que existe: sair dele é a prioridade nº 1.`]);
   if(juros>0)out.push(['bad','!',`Nos últimos 3 meses foram <b>${fmt(juros)}</b> em juros, multas e encargos.`]);
-  if(c.rec>0){const div=(c.byCat.dividas||0)+(c.byCat.juros||0);if(div/c.rec>.3)out.push(['warn','%',`De cada R$ 100 que entram, <b>R$ ${Math.round(div/c.rec*100)}</b> vão para dívidas, parcelamentos e juros. O ideal é ficar abaixo de R$ 30.`])}
+  if(mr.rec>0){const div=mr.div;if(div/mr.rec>.3)out.push(['warn','%',`De cada R$ 100 que entram, <b>R$ ${Math.round(div/mr.rec*100)}</b> vão para dívidas, parcelamentos e juros. O ideal é ficar abaixo de R$ 30.`])}
   const orc=(S.cfg&&S.cfg.orc)||{};
   Object.keys(orc).forEach(k=>{const g=c.byCat[k]||0;if(orc[k]>0&&g>orc[k])out.push(['warn','!',`<b>${esc(catOf(k).nome)}</b> passou do limite em ${fmt(g-orc[k])}.`])});
   const ac=acumulado(S.mes);if(c.saldo>0&&(ac==null||ac>0))out.push(['good','✓',`Sobra prevista de <b>${fmt(ac!=null?ac:c.saldo)}</b>. Separe uma parte para a reserva assim que o dinheiro entrar.`]);
